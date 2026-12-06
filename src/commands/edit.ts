@@ -31,6 +31,7 @@ import { planWorkspace } from "../workspace/plan-workspace.js";
 import { WorkspaceSyncConflictError } from "../workspace/safe-links.js";
 import { prepareWorkspaceSync } from "../workspace/sync-workspace.js";
 import { ApplyError, runApply } from "./apply.js";
+import { type ApplyProgress, failureMayHaveChanges } from "./apply-progress.js";
 import { runDoctor } from "./doctor.js";
 
 interface EditServer {
@@ -285,14 +286,15 @@ async function handleRequest(
       } catch (error) {
         if (error instanceof RequestError) throw error;
         const configSaved = revision !== undefined;
-        const progress =
+        const failedStage: ApplyProgress["failedStage"] =
+          startedSave && !configSaved ? "config-save" : "prepare";
+        const progress: ApplyProgress =
           error instanceof ApplyError
             ? error.progress
             : {
                 completed: [],
-                failedStage:
-                  startedSave && !configSaved ? "config-save" : "prepare",
-                failedStageMayHaveChanges: startedSave && !configSaved,
+                failedStage,
+                failedStageMayHaveChanges: failureMayHaveChanges(failedStage),
               };
         const cause = error instanceof ApplyError ? error.cause : error;
         const conflict = cause instanceof WorkspaceSyncConflictError;
