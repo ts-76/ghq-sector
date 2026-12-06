@@ -195,8 +195,16 @@ export function assertLinkDirectories(
 export async function readLinkManifest(
   filename: string,
 ): Promise<ManagedLink[]> {
+  let content: string;
   try {
-    const data = JSON.parse(await readFile(filename, "utf8"));
+    content = await readFile(filename, "utf8");
+  } catch (error) {
+    if (isNodeErrorCode(error, "ENOENT")) return [];
+    throw error;
+  }
+
+  try {
+    const data = JSON.parse(content);
     // Legacy arrays only recorded paths: they cannot establish link ownership.
     if (data?.version !== 1 || !Array.isArray(data.links)) return [];
     return data.links.filter(
@@ -205,8 +213,7 @@ export async function readLinkManifest(
         typeof entry?.sourcePath === "string",
     );
   } catch (error) {
-    if (isNodeErrorCode(error, "ENOENT") || error instanceof SyntaxError)
-      return [];
+    if (error instanceof SyntaxError) return [];
     throw error;
   }
 }

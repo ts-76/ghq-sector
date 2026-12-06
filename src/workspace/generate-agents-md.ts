@@ -104,14 +104,20 @@ async function getRepoSummary(config: GhqWsConfig, repo: GhqWsRepoConfig) {
 }
 
 async function readPackageDescription(repoRoot: string) {
+  let content: string;
   try {
-    const content = await readFile(path.join(repoRoot, "package.json"), "utf8");
-    const parsed = JSON.parse(content) as { description?: unknown };
-    return typeof parsed.description === "string" ? parsed.description : null;
+    content = await readFile(path.join(repoRoot, "package.json"), "utf8");
   } catch (error) {
-    if (isNodeErrorCode(error, "ENOENT") || error instanceof SyntaxError) {
-      return null;
-    }
+    if (isNodeErrorCode(error, "ENOENT")) return null;
+    throw error;
+  }
+
+  try {
+    const parsed = JSON.parse(content) as { description?: unknown } | null;
+    const description = parsed?.description;
+    return typeof description === "string" ? description : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
     throw error;
   }
 }

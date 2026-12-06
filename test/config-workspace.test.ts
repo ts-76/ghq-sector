@@ -245,6 +245,26 @@ describe("workspace planning", () => {
 });
 
 describe("AGENTS.md generation", () => {
+  it.each([
+    ["null", "null"],
+    ["malformed", "{"],
+  ])("uses the README summary when package.json is %s", async (_case, json) => {
+    const root = await makeTempRoot();
+    const config = createConfig(root);
+    config.repos = config.repos.slice(0, 1);
+    const repoRoot = path.join(config.ghqRoot, "github.com", "ts-76", "life");
+    await mkdir(repoRoot, { recursive: true });
+    await writeFile(path.join(repoRoot, "package.json"), json);
+    await writeFile(path.join(repoRoot, "README.md"), "# README summary\n");
+
+    const { generateAgentsMd } =
+      await import("../src/workspace/generate-agents-md.js");
+    const agentsMdPath = await generateAgentsMd(config);
+    expect(await readFile(agentsMdPath, "utf8")).toContain(
+      "  life/ - README summary",
+    );
+  });
+
   it("creates AGENTS.md from config when missing", async () => {
     const root = await makeTempRoot();
     const config = createConfig(root);
