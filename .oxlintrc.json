@@ -2,5 +2,9 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "categories": {
     "correctness": "error"
+  },
+  "jsPlugins": ["./tools/oxlint/fs-absence.js"],
+  "rules": {
+    "fs-absence/enoent-only": "error"
   }
 }

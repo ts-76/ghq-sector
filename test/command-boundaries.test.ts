@@ -352,6 +352,33 @@ describe("apply workflow", () => {
     expect(ensureRepos).toHaveBeenCalledTimes(1);
   });
 
+  it("does not fetch a repository when its source is unreadable", async () => {
+    const root = await makeTempRoot();
+    const config = createConfig(root);
+    const ghqGet = vi.fn(async () => undefined);
+    vi.doMock("../src/ghq/ghq-get.js", () => ({ ghqGet }));
+    vi.doMock("node:fs/promises", async () => {
+      const actual =
+        await vi.importActual<typeof import("node:fs/promises")>(
+          "node:fs/promises",
+        );
+      return {
+        ...actual,
+        access: vi.fn(async () => {
+          throw Object.assign(new Error("permission denied"), {
+            code: "EACCES",
+          });
+        }),
+      };
+    });
+    const { ensureRepos } = await importFresh<
+      typeof import("../src/ghq/ensure-repos.js")
+    >("../src/ghq/ensure-repos.js");
+
+    await expect(ensureRepos(config)).rejects.toMatchObject({ code: "EACCES" });
+    expect(ghqGet).not.toHaveBeenCalled();
+  });
+
   it("ghq gets only missing repos in ensureRepos and runs clone hooks around them", async () => {
     const root = await makeTempRoot();
     const config = createConfig(root);

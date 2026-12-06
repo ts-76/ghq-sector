@@ -12,6 +12,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import path from "node:path";
+import { isNodeErrorCode } from "../shared/node-error.js";
 
 export interface ManagedLink {
   destinationPath: string;
@@ -36,7 +37,7 @@ export async function statIfPresent(entryPath: string) {
   try {
     return await lstat(entryPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (isNodeErrorCode(error, "ENOENT")) return null;
     throw error;
   }
 }
@@ -116,7 +117,7 @@ export async function withWorkspaceSyncLease<T>(
   try {
     await mkdir(lease, { mode: 0o700 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+    if (isNodeErrorCode(error, "EEXIST"))
       conflict(
         lease,
         "another sync holds the workspace lease; inspect a leftover lease before removing it",
@@ -204,10 +205,7 @@ export async function readLinkManifest(
         typeof entry?.sourcePath === "string",
     );
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code === "ENOENT" ||
-      error instanceof SyntaxError
-    )
+    if (isNodeErrorCode(error, "ENOENT") || error instanceof SyntaxError)
       return [];
     throw error;
   }

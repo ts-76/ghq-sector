@@ -5,6 +5,7 @@ import { getRuntimePaths } from "../config/machine-paths.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import { listGhOwnerCandidates } from "../shared/gh.js";
 import { getGhqRoot } from "../shared/ghq.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import { info, success, warn } from "../shared/logger.js";
 import {
   getRepoDestinationPath,
@@ -130,7 +131,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
   try {
     await access(workspaceRoot);
     push("success", "workspace root", `ok (${workspaceRoot})`);
-  } catch {
+  } catch (error) {
+    if (!isNodeErrorCode(error, "ENOENT")) throw error;
     workspaceRootExists = false;
     push("info", "workspace root", `not created yet (${workspaceRoot})`);
   }
@@ -144,7 +146,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     try {
       await access(source);
       push("info", "resource source", `ok (${source})`);
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
       push("warn", "resource source", `missing (${source})`);
     }
   }
@@ -164,7 +167,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     try {
       await access(source);
       push("info", `repo ${label}`, `source ok (${source})`);
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
       push("warn", `repo ${label}`, `missing source (${source})`);
     }
   }
@@ -222,7 +226,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
       try {
         await access(destination);
         push("info", "resource target", `ok (${destination})`);
-      } catch {
+      } catch (error) {
+        if (!isNodeErrorCode(error, "ENOENT")) throw error;
         push("warn", "resource target", `missing (${destination})`);
       }
     }
@@ -237,7 +242,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
       try {
         await access(codeWorkspacePath);
         push("success", "code workspace", `ok (${codeWorkspacePath})`);
-      } catch {
+      } catch (error) {
+        if (!isNodeErrorCode(error, "ENOENT")) throw error;
         push("warn", "code workspace", `missing (${codeWorkspacePath})`);
       }
     } else {
@@ -270,7 +276,8 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
         try {
           await access(reportPath);
           push("success", "agent skills report", `ok (${reportPath})`);
-        } catch {
+        } catch (error) {
+          if (!isNodeErrorCode(error, "ENOENT")) throw error;
           push("warn", "agent skills report", `missing (${reportPath})`);
         }
       }
@@ -317,7 +324,8 @@ async function checkLink(
       };
 
     return { level: "success", message: `ok (${destination} -> ${target})` };
-  } catch {
+  } catch (error) {
+    if (!isNodeErrorCode(error, "ENOENT")) throw error;
     return { level: "warn", message: `missing (${destination})` };
   }
 }
