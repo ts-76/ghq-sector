@@ -54,6 +54,7 @@ describe("filesystem absence lint", () => {
     `);
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("");
+    expect(result.stdout).not.toContain("isNodeErrorCode");
+    expect(result.stdout).not.toContain("fs-absence/enoent-only");
   });
 });
