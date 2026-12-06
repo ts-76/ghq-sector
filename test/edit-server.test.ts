@@ -753,6 +753,7 @@ describe("local editor HTTP boundaries", () => {
       configSaved: false,
       completed: [],
       failedStage: "prepare",
+      failedStageMayHaveChanges: false,
     });
     expect(result.text).not.toContain(f.root);
     expect(result.text).not.toContain("protected-private-contents");
