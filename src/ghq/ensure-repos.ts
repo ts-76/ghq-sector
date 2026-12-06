@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
 import { runHooks } from "../hooks/run-hooks.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import {
   getRepoDestinationPath,
   getRepoSourcePath,
@@ -28,7 +29,8 @@ export async function ensureRepos(
     try {
       await access(ghqPath);
       alreadyPresent.push(repositoryPath);
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
       await runHooks(config.hooks?.beforeClone, {
         provider: repo.provider,
         owner: repo.owner,

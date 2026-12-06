@@ -12,6 +12,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import path from "node:path";
+import { isNodeErrorCode } from "../shared/node-error.js";
 
 export interface ManagedLink {
   destinationPath: string;
@@ -36,7 +37,7 @@ export async function statIfPresent(entryPath: string) {
   try {
     return await lstat(entryPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (isNodeErrorCode(error, "ENOENT")) return null;
     throw error;
   }
 }
@@ -116,7 +117,7 @@ export async function withWorkspaceSyncLease<T>(
   try {
     await mkdir(lease, { mode: 0o700 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST")
+    if (isNodeErrorCode(error, "EEXIST"))
       conflict(
         lease,
         "another sync holds the workspace lease; inspect a leftover lease before removing it",
@@ -194,8 +195,16 @@ export function assertLinkDirectories(
 export async function readLinkManifest(
   filename: string,
 ): Promise<ManagedLink[]> {
+  let content: string;
   try {
-    const data = JSON.parse(await readFile(filename, "utf8"));
+    content = await readFile(filename, "utf8");
+  } catch (error) {
+    if (isNodeErrorCode(error, "ENOENT")) return [];
+    throw error;
+  }
+
+  try {
+    const data = JSON.parse(content);
     // Legacy arrays only recorded paths: they cannot establish link ownership.
     if (data?.version !== 1 || !Array.isArray(data.links)) return [];
     return data.links.filter(
@@ -204,11 +213,7 @@ export async function readLinkManifest(
         typeof entry?.sourcePath === "string",
     );
   } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException).code === "ENOENT" ||
-      error instanceof SyntaxError
-    )
-      return [];
+    if (error instanceof SyntaxError) return [];
     throw error;
   }
 }

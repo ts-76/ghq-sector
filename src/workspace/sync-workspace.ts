@@ -3,6 +3,7 @@ import path from "node:path";
 import type { GhqWsConfig } from "../config/schema.js";
 import { runHooks } from "../hooks/run-hooks.js";
 import { warn } from "../shared/logger.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import {
   getRepoDestinationPath,
   getRepoSourcePath,
@@ -176,7 +177,8 @@ async function syncWorkspaceWithLease(
 
     try {
       await access(sourcePath);
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
       warn(`skip missing source: ${sourcePath}`);
       skipped.push(sourcePath);
       continue;
