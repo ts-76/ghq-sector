@@ -2,7 +2,11 @@ import { copyConfigToWorkspace } from "../config/copy-config-to-workspace.js";
 import { type LoadedConfig, loadConfig } from "../config/load-config.js";
 import { getRuntimePaths } from "../config/machine-paths.js";
 import { ensureRepos } from "../ghq/ensure-repos.js";
-import { ApplyError, type ApplyStage } from "./apply-progress.js";
+import {
+  ApplyError,
+  type ApplyStage,
+  failureMayHaveChanges,
+} from "./apply-progress.js";
 import { runSync } from "./sync.js";
 
 export { ApplyError } from "./apply-progress.js";
@@ -83,7 +87,7 @@ export async function runApply(
       {
         completed,
         failedStage: stage,
-        failedStageMayHaveChanges: stage !== "prepare",
+        failedStageMayHaveChanges: failureMayHaveChanges(stage),
       },
       cause,
     );
