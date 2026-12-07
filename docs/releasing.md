@@ -2,10 +2,11 @@
 
 Release Please replaces semantic-release. Ordinary main commits maintain a
 version/changelog release PR only after the main commit passes verification.
-The manifest records the published 1.4.0 baseline. Since 1.4.0 was published
-without a Git tag, the bootstrap SHA uses the source commit recorded in its
-[npm provenance](https://registry.npmjs.org/-/npm/v1/attestations/ghq-sector@1.4.0).
-Release Please uses that commit as the cutoff for the next changelog.
+The bootstrap SHA uses the source commit recorded in npm provenance for the
+last published baseline. Release Please uses that commit as the cutoff for
+the next changelog. With tagless publication, advance the cutoff to the last
+published source commit before the next release so already-published changes
+appear only in their own release.
 
 The normal flow runs `verify` and `release-pr` without OIDC permission. Merging a
 release PR updates the version and changelog. GitHub tag and release creation
@@ -76,6 +77,8 @@ version to install the tarball with strict engine checks and start the CLI.
    npm with the maintainer's 2FA. Verify the public tarball integrity,
    provenance source commit, and a fresh consumer install. Set
    `GHQ_SECTOR_STAGING_ENABLED` back to `false` after the stage run.
+5. Once the npm version and provenance match the merged release PR, remove its
+   `autorelease: pending` label so Release Please can build the next release PR.
 
 If the upload outcome is unknown, inspect the npm Staged Packages tab before
 retrying. After correcting a known failure, rerun preparation and staging

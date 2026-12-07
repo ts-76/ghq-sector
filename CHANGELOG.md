@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.2](https://www.npmjs.com/package/ghq-sector/v/1.4.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* derive apply file-change flags from the failed stage ([#61](https://github.com/ts-76/ghq-sector/issues/61)) ([38fc0e1](https://github.com/ts-76/ghq-sector/commit/38fc0e1b3c11e94fa06868d8556ec21da53eece2))
+* treat only ENOENT as a missing filesystem entry ([#60](https://github.com/ts-76/ghq-sector/issues/60)) ([0d79ed9](https://github.com/ts-76/ghq-sector/commit/0d79ed960b541fbe1e7eb856f68ec5bd4c019f50))
+
 ## [1.4.1](https://github.com/ts-76/ghq-sector/compare/v1.4.0...v1.4.1) (2026-11-21)
 
 
