@@ -1,12 +1,14 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { getRuntimePaths } from "../config/machine-paths.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import {
   getRepoDestinationPath,
   getRepoSourcePath,
 } from "../shared/repo-paths.js";
 import { type PlannedAgentSkills, planAgentSkills } from "./agent-skills.js";
+import { assertWorkspaceLinkLayout } from "./sync-workspace.js";
 
 export interface PlannedRepoLink {
   provider: string;
@@ -111,7 +113,8 @@ export async function planWorkspace(
 
         try {
           await access(ghqPath);
-        } catch {
+        } catch (error) {
+          if (!isNodeErrorCode(error, "ENOENT")) throw error;
           available = false;
         }
 
@@ -140,6 +143,13 @@ export async function planWorkspace(
   const linkableRepos = repoLinks.filter((repo) => repo.available).length;
   const missingRepos = repoLinks.length - linkableRepos;
   const agentSkills = await planAgentSkills(runtimeConfig);
+  assertWorkspaceLinkLayout(runtimeConfig, [
+    ...repoLinks.map(({ ghqPath, workspacePath }) => ({
+      sourcePath: ghqPath,
+      destinationPath: workspacePath,
+    })),
+    ...agentSkills.selected,
+  ]);
 
   return {
     ghqRoot,

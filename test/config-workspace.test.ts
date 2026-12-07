@@ -107,9 +107,8 @@ describe("config validation", () => {
   });
 
   it("exposes optional repo descriptions in the JSON schema", async () => {
-    const { buildJsonSchema } = await import(
-      "../src/config/build-json-schema.js"
-    );
+    const { buildJsonSchema } =
+      await import("../src/config/build-json-schema.js");
 
     const schema = buildJsonSchema();
     const repoDescription =
@@ -125,9 +124,8 @@ describe("config validation", () => {
 
 describe("portable path helpers", () => {
   it("collapses current-home absolute roots back to tilde form", async () => {
-    const { normalizePortableConfig } = await import(
-      "../src/config/machine-paths.js"
-    );
+    const { normalizePortableConfig } =
+      await import("../src/config/machine-paths.js");
     const home = os.homedir();
     const config = createConfig(home);
     const absoluteConfig = {
@@ -143,9 +141,8 @@ describe("portable path helpers", () => {
   });
 
   it("keeps already-portable tilde paths stable across repeated normalization", async () => {
-    const { normalizePortableConfig } = await import(
-      "../src/config/machine-paths.js"
-    );
+    const { normalizePortableConfig } =
+      await import("../src/config/machine-paths.js");
 
     const config = {
       ...createConfig("/tmp/project"),
@@ -248,6 +245,26 @@ describe("workspace planning", () => {
 });
 
 describe("AGENTS.md generation", () => {
+  it.each([
+    ["null", "null"],
+    ["malformed", "{"],
+  ])("uses the README summary when package.json is %s", async (_case, json) => {
+    const root = await makeTempRoot();
+    const config = createConfig(root);
+    config.repos = config.repos.slice(0, 1);
+    const repoRoot = path.join(config.ghqRoot, "github.com", "ts-76", "life");
+    await mkdir(repoRoot, { recursive: true });
+    await writeFile(path.join(repoRoot, "package.json"), json);
+    await writeFile(path.join(repoRoot, "README.md"), "# README summary\n");
+
+    const { generateAgentsMd } =
+      await import("../src/workspace/generate-agents-md.js");
+    const agentsMdPath = await generateAgentsMd(config);
+    expect(await readFile(agentsMdPath, "utf8")).toContain(
+      "  life/ - README summary",
+    );
+  });
+
   it("creates AGENTS.md from config when missing", async () => {
     const root = await makeTempRoot();
     const config = createConfig(root);
@@ -269,9 +286,8 @@ describe("AGENTS.md generation", () => {
       "# Dotfiles\n\nShell and editor settings.\n",
       "utf8",
     );
-    const { generateAgentsMd } = await import(
-      "../src/workspace/generate-agents-md.js"
-    );
+    const { generateAgentsMd } =
+      await import("../src/workspace/generate-agents-md.js");
 
     const agentsMdPath = await generateAgentsMd(config);
     const content = await readFile(agentsMdPath, "utf8");
@@ -309,9 +325,8 @@ describe("AGENTS.md generation", () => {
       categories: ["projects"],
       repos: [baseConfig.repos[0]],
     };
-    const { generateAgentsMd } = await import(
-      "../src/workspace/generate-agents-md.js"
-    );
+    const { generateAgentsMd } =
+      await import("../src/workspace/generate-agents-md.js");
 
     await generateAgentsMd(config);
     const content = await readFile(agentsMdPath, "utf8");
@@ -396,9 +411,8 @@ describe("AGENTS.md generation", () => {
       categories: ["projects"],
       repos: [baseConfig.repos[0]],
     };
-    const { generateAgentsMd } = await import(
-      "../src/workspace/generate-agents-md.js"
-    );
+    const { generateAgentsMd } =
+      await import("../src/workspace/generate-agents-md.js");
 
     await generateAgentsMd(config);
     const content = await readFile(agentsMdPath, "utf8");

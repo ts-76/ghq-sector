@@ -3,9 +3,10 @@ import path from "node:path";
 import { loadConfig } from "../config/load-config.js";
 import { getRuntimePaths } from "../config/machine-paths.js";
 import type { GhqWsConfig } from "../config/schema.js";
-import { hasGh, listGhOwnerCandidates } from "../shared/gh.js";
-import { getGhqRoot, hasGhq } from "../shared/ghq.js";
+import { listGhOwnerCandidates } from "../shared/gh.js";
+import { getGhqRoot } from "../shared/ghq.js";
 import { info, success, warn } from "../shared/logger.js";
+import { isNodeErrorCode, nodeErrorCode } from "../shared/node-error.js";
 import {
   getRepoDestinationPath,
   getRepoSourcePath,
@@ -62,25 +63,37 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     }
     info(text);
   };
+  const checkAccess = async (
+    scope: string,
+    entryPath: string,
+    present: CheckResult,
+    missing?: CheckResult,
+  ) => {
+    const { level, message } = await checkPath(
+      entryPath,
+      async () => {
+        await access(entryPath);
+        return present;
+      },
+      missing,
+    );
+    push(level, scope, message);
+    return level;
+  };
 
-  const ghqAvailable = await hasGhq();
-  if (!ghqAvailable) {
+  const detectedGhqRoot = await getGhqRoot().catch(() => {
     throw new Error("ghq command is not available");
-  }
-
-  const ghAvailable = await hasGh();
-  if (!ghAvailable) {
-    throw new Error("gh command is not available");
-  }
-
-  const detectedGhqRoot = await getGhqRoot();
+  });
+  const ghAccounts = await listGhOwnerCandidates().catch(() => null);
+  const ownerCandidates = ghAccounts ?? [];
   push("success", "ghq", `ok (${detectedGhqRoot})`);
 
-  const ownerCandidates = await listGhOwnerCandidates();
   push(
-    "success",
+    ghAccounts ? "success" : "warn",
     "gh",
-    `ok (${ownerCandidates.length} github.com account${ownerCandidates.length === 1 ? "" : "s"})`,
+    ghAccounts
+      ? `ok (${ownerCandidates.length} github.com account${ownerCandidates.length === 1 ? "" : "s"})`
+      : "GitHub authentication status unavailable",
   );
   if (ownerCandidates.length > 0) {
     push(
@@ -131,14 +144,12 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     push("info", "config workspaceRoot", `runtime ${workspaceRoot}`);
   }
 
-  let workspaceRootExists = true;
-  try {
-    await access(workspaceRoot);
-    push("success", "workspace root", `ok (${workspaceRoot})`);
-  } catch {
-    workspaceRootExists = false;
-    push("info", "workspace root", `not created yet (${workspaceRoot})`);
-  }
+  const workspaceRootStatus = await checkAccess(
+    "workspace root",
+    workspaceRoot,
+    { level: "success", message: `ok (${workspaceRoot})` },
+    { level: "info", message: `not created yet (${workspaceRoot})` },
+  );
 
   checkDefaults(config, activeCandidate, ownerCandidates.length, push);
   checkCategories(config, push);
@@ -146,12 +157,10 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
   for (const resource of config.resources ?? []) {
     const source = path.resolve(path.dirname(configPath), resource.from);
 
-    try {
-      await access(source);
-      push("info", "resource source", `ok (${source})`);
-    } catch {
-      push("warn", "resource source", `missing (${source})`);
-    }
+    await checkAccess("resource source", source, {
+      level: "info",
+      message: `ok (${source})`,
+    });
   }
 
   for (const repo of config.repos) {
@@ -166,12 +175,12 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
       );
     }
 
-    try {
-      await access(source);
-      push("info", `repo ${label}`, `source ok (${source})`);
-    } catch {
-      push("warn", `repo ${label}`, `missing source (${source})`);
-    }
+    await checkAccess(
+      `repo ${label}`,
+      source,
+      { level: "info", message: `source ok (${source})` },
+      { level: "warn", message: `missing source (${source})` },
+    );
   }
 
   const runtimeConfig = {
@@ -181,10 +190,18 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
   };
   const enabledAgentSkillProviders =
     getEnabledAgentSkillProviders(runtimeConfig);
-  const agentSkillsPlan = await planAgentSkills(runtimeConfig);
+  const agentSkillsPlan = await planAgentSkills(runtimeConfig).catch(
+    (error: unknown) => {
+      const code = nodeErrorCode(error);
+      if (!code) throw error;
+      const detail = error instanceof Error ? error.message : workspaceRoot;
+      push("warn", "agent skills", `cannot inspect (${code}): ${detail}`);
+      return null;
+    },
+  );
   if (enabledAgentSkillProviders.length === 0) {
     push("info", "agent skills", "disabled by config");
-  } else {
+  } else if (agentSkillsPlan) {
     push(
       "info",
       "agent skills",
@@ -214,22 +231,22 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     }
   }
 
-  if (!workspaceRootExists) {
+  if (workspaceRootStatus !== "success") {
     push(
       "info",
       "workspace checks",
-      "skipped because workspace root does not exist yet",
+      workspaceRootStatus === "info"
+        ? "skipped because workspace root does not exist yet"
+        : "skipped because workspace root could not be inspected",
     );
   } else {
     for (const resource of config.resources ?? []) {
       const destination = path.join(workspaceRoot, resource.to);
 
-      try {
-        await access(destination);
-        push("info", "resource target", `ok (${destination})`);
-      } catch {
-        push("warn", "resource target", `missing (${destination})`);
-      }
+      await checkAccess("resource target", destination, {
+        level: "info",
+        message: `ok (${destination})`,
+      });
     }
 
     const codeWorkspaceEnabled = config.editor?.codeWorkspace?.enabled ?? true;
@@ -239,60 +256,30 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
         `${path.basename(workspaceRoot)}.code-workspace`;
       const codeWorkspacePath = path.join(workspaceRoot, filename);
 
-      try {
-        await access(codeWorkspacePath);
-        push("success", "code workspace", `ok (${codeWorkspacePath})`);
-      } catch {
-        push("warn", "code workspace", `missing (${codeWorkspacePath})`);
-      }
+      await checkAccess("code workspace", codeWorkspacePath, {
+        level: "success",
+        message: `ok (${codeWorkspacePath})`,
+      });
     } else {
       push("info", "code workspace", "disabled by config");
     }
 
     for (const repo of config.repos) {
       const label = `${repo.provider}/${repo.owner}/${repo.name}`;
-      const destination = getRepoDestinationPath(workspaceRoot, repo);
-
-      try {
-        const stats = await lstat(destination);
-        if (!stats.isSymbolicLink()) {
-          push("warn", `link ${label}`, `not a symlink (${destination})`);
-          continue;
-        }
-
-        const target = await readlink(destination);
-        push("success", `link ${label}`, `ok (${destination} -> ${target})`);
-      } catch {
-        push("warn", `link ${label}`, `missing (${destination})`);
-      }
+      const { level, message } = await checkLink(
+        getRepoDestinationPath(workspaceRoot, repo),
+        getRepoSourcePath(runtimePaths.resolvedGhqRoot, repo),
+      );
+      push(level, `link ${label}`, message);
     }
 
     if (enabledAgentSkillProviders.length > 0) {
-      for (const skill of agentSkillsPlan.selected) {
-        try {
-          const stats = await lstat(skill.destinationPath);
-          if (!stats.isSymbolicLink()) {
-            push(
-              "warn",
-              `agent skill link .${skill.provider}`,
-              `not a symlink (${skill.destinationPath})`,
-            );
-            continue;
-          }
-
-          const target = await readlink(skill.destinationPath);
-          push(
-            "success",
-            `agent skill link .${skill.provider}`,
-            `ok (${skill.destinationPath} -> ${target})`,
-          );
-        } catch {
-          push(
-            "warn",
-            `agent skill link .${skill.provider}`,
-            `missing (${skill.destinationPath})`,
-          );
-        }
+      for (const skill of agentSkillsPlan?.selected ?? []) {
+        const { level, message } = await checkLink(
+          skill.destinationPath,
+          skill.sourcePath,
+        );
+        push(level, `agent skill link .${skill.provider}`, message);
       }
 
       const reportPaths = [
@@ -300,12 +287,10 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
         path.join(workspaceRoot, ".ghq-sector", "agent-skills-report.md"),
       ];
       for (const reportPath of reportPaths) {
-        try {
-          await access(reportPath);
-          push("success", "agent skills report", `ok (${reportPath})`);
-        } catch {
-          push("warn", "agent skills report", `missing (${reportPath})`);
-        }
+        await checkAccess("agent skills report", reportPath, {
+          level: "success",
+          message: `ok (${reportPath})`,
+        });
       }
     }
   }
@@ -330,6 +315,45 @@ export async function runDoctor(cwd = process.cwd()): Promise<DoctorResult> {
     },
     accounts: ownerCandidates,
   };
+}
+
+type CheckResult = Pick<DoctorCheck, "level" | "message">;
+
+async function checkPath(
+  entryPath: string,
+  probe: () => Promise<CheckResult>,
+  missing: CheckResult = { level: "warn", message: `missing (${entryPath})` },
+): Promise<CheckResult> {
+  try {
+    return await probe();
+  } catch (error) {
+    if (isNodeErrorCode(error, "ENOENT")) return missing;
+    const detail =
+      nodeErrorCode(error) ??
+      (error instanceof Error ? error.message : String(error));
+    return {
+      level: "warn",
+      message: `cannot inspect (${entryPath}): ${detail}`,
+    };
+  }
+}
+
+function checkLink(destination: string, source: string) {
+  return checkPath(destination, async () => {
+    if (!(await lstat(destination)).isSymbolicLink())
+      return { level: "warn", message: `not a symlink (${destination})` };
+
+    const target = await readlink(destination);
+    const resolvedTarget = path.resolve(path.dirname(destination), target);
+    const expected = path.resolve(source);
+    if (resolvedTarget !== expected)
+      return {
+        level: "warn",
+        message: `unexpected target (${destination} -> ${resolvedTarget}; expected ${expected})`,
+      };
+
+    return { level: "success", message: `ok (${destination} -> ${target})` };
+  });
 }
 
 function checkDefaults(

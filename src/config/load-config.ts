@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { DEFAULT_CONFIG_BASENAME } from "../shared/constants.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "./schema.js";
 import { parseConfig } from "./validate-config.js";
 
@@ -14,6 +15,7 @@ const CONFIG_CANDIDATES = [
 export interface LoadedConfig {
   path: string;
   config: GhqWsConfig;
+  raw: string;
 }
 
 export async function loadConfig(cwd = process.cwd()): Promise<LoadedConfig> {
@@ -58,9 +60,9 @@ async function loadConfigFile(
     const raw = await readFile(configPath, "utf8");
     const parsed = isJson ? JSON.parse(raw) : YAML.parse(raw);
     const config = parseConfig(parsed);
-    return { path: configPath, config };
+    return { path: configPath, config, raw };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isNodeErrorCode(error, "ENOENT")) {
       return null;
     }
 
@@ -76,7 +78,7 @@ async function statConfigPath(configPath: string) {
   try {
     return await stat(configPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isNodeErrorCode(error, "ENOENT")) {
       return null;
     }
 
