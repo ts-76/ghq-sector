@@ -352,6 +352,33 @@ describe("apply workflow", () => {
     expect(ensureRepos).toHaveBeenCalledTimes(1);
   });
 
+  it("does not fetch a repository when its source is unreadable", async () => {
+    const root = await makeTempRoot();
+    const config = createConfig(root);
+    const ghqGet = vi.fn(async () => undefined);
+    vi.doMock("../src/ghq/ghq-get.js", () => ({ ghqGet }));
+    vi.doMock("node:fs/promises", async () => {
+      const actual =
+        await vi.importActual<typeof import("node:fs/promises")>(
+          "node:fs/promises",
+        );
+      return {
+        ...actual,
+        access: vi.fn(async () => {
+          throw Object.assign(new Error("permission denied"), {
+            code: "EACCES",
+          });
+        }),
+      };
+    });
+    const { ensureRepos } = await importFresh<
+      typeof import("../src/ghq/ensure-repos.js")
+    >("../src/ghq/ensure-repos.js");
+
+    await expect(ensureRepos(config)).rejects.toMatchObject({ code: "EACCES" });
+    expect(ghqGet).not.toHaveBeenCalled();
+  });
+
   it("ghq gets only missing repos in ensureRepos and runs clone hooks around them", async () => {
     const root = await makeTempRoot();
     const config = createConfig(root);
@@ -800,6 +827,79 @@ describe("workspace operations", () => {
           ),
       ),
     ).toBe(true);
+  });
+
+  it("warns about ENOTDIR and continues diagnosing resources and the workspace", async () => {
+    const root = await makeTempRoot();
+    const config = createConfig(root);
+    config.repos = config.repos.slice(0, 1);
+    config.agentSkills = { enabled: true, providers: ["agents"] };
+    config.resources = [
+      { from: "blocked/source", to: "blocked/target" },
+      { from: "missing", to: "missing" },
+      { from: "present", to: "present" },
+    ];
+    const configPath = path.join(root, "config.json");
+    const editorFile = path.join(config.workspaceRoot, "main.code-workspace");
+    const repoSource = path.join(config.ghqRoot, "github.com", "ts-76", "life");
+    await mkdir(config.workspaceRoot);
+    await mkdir(repoSource, { recursive: true });
+    await Promise.all([
+      writeFile(configPath, JSON.stringify(config)),
+      writeFile(path.join(root, "blocked"), ""),
+      writeFile(path.join(root, "present"), ""),
+      writeFile(path.join(config.workspaceRoot, "blocked"), ""),
+      writeFile(path.join(config.workspaceRoot, "present"), ""),
+      writeFile(path.join(repoSource, ".agents"), ""),
+      writeFile(editorFile, ""),
+    ]);
+
+    vi.doMock("../src/shared/ghq.js", () => ({
+      getGhqRoot: vi.fn(async () => config.ghqRoot),
+    }));
+    vi.doMock("../src/shared/gh.js", () => ({
+      listGhOwnerCandidates: vi.fn(async () => []),
+    }));
+    const { runDoctor } = await importFresh<
+      typeof import("../src/commands/doctor.js")
+    >("../src/commands/doctor.js");
+
+    const result = await runDoctor(configPath);
+    expect(result.ok).toBe(false);
+    expect(
+      result.checks.filter(({ scope }) => scope === "resource source"),
+    ).toEqual([
+      {
+        scope: "resource source",
+        level: "warn",
+        message: `cannot inspect (${path.join(root, "blocked/source")}): ENOTDIR`,
+      },
+      {
+        scope: "resource source",
+        level: "warn",
+        message: `missing (${path.join(root, "missing")})`,
+      },
+      {
+        scope: "resource source",
+        level: "info",
+        message: `ok (${path.join(root, "present")})`,
+      },
+    ]);
+    expect(result.checks).toContainEqual({
+      scope: "resource target",
+      level: "warn",
+      message: `cannot inspect (${path.join(config.workspaceRoot, "blocked/target")}): ENOTDIR`,
+    });
+    expect(result.checks).toContainEqual({
+      scope: "agent skills",
+      level: "warn",
+      message: expect.stringContaining("ENOTDIR"),
+    });
+    expect(result.checks).toContainEqual({
+      scope: "code workspace",
+      level: "success",
+      message: `ok (${editorFile})`,
+    });
   });
 
   it("warns about mismatched repository and skill targets and accepts relative links", async () => {

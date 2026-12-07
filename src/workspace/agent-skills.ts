@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import { getRepoSourcePath } from "../shared/repo-paths.js";
 
 export const AGENT_SKILL_PROVIDERS = ["agents", "claude"] as const;
@@ -227,7 +228,8 @@ async function discoverRepoAgentSkills(
         withFileTypes: true,
         encoding: "utf8",
       })) as unknown as { name: string; isDirectory(): boolean }[];
-    } catch {
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
       continue;
     }
 
@@ -242,7 +244,8 @@ async function discoverRepoAgentSkills(
 
       try {
         body = await readFile(skillMarkdownPath, "utf8");
-      } catch {
+      } catch (error) {
+        if (!isNodeErrorCode(error, "ENOENT")) throw error;
         continue;
       }
 

@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import { getRepoSourcePath } from "../shared/repo-paths.js";
 
 const START_MARKER = "<!-- ghq-sector:start -->";
@@ -53,7 +54,7 @@ export async function generateAgentsMd(config: GhqWsConfig) {
   try {
     existing = await readFile(agentsMdPath, "utf8");
   } catch (error) {
-    if (!isNodeErrorWithCode(error, "ENOENT")) {
+    if (!isNodeErrorCode(error, "ENOENT")) {
       throw error;
     }
     await writeFile(agentsMdPath, `# AGENTS.md\n\n${section}`, "utf8");
@@ -81,15 +82,6 @@ function replaceManagedSection(existing: string, section: string) {
   return `${existing.trimEnd()}\n\n${section}`;
 }
 
-function isNodeErrorWithCode(error: unknown, code: string) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === code
-  );
-}
-
 function getReposForCategory(repos: GhqWsRepoConfig[], category: string) {
   return repos
     .filter((repo) => repo.category === category)
@@ -112,12 +104,21 @@ async function getRepoSummary(config: GhqWsConfig, repo: GhqWsRepoConfig) {
 }
 
 async function readPackageDescription(repoRoot: string) {
+  let content: string;
   try {
-    const content = await readFile(path.join(repoRoot, "package.json"), "utf8");
-    const parsed = JSON.parse(content) as { description?: unknown };
-    return typeof parsed.description === "string" ? parsed.description : null;
-  } catch {
-    return null;
+    content = await readFile(path.join(repoRoot, "package.json"), "utf8");
+  } catch (error) {
+    if (isNodeErrorCode(error, "ENOENT")) return null;
+    throw error;
+  }
+
+  try {
+    const parsed = JSON.parse(content) as { description?: unknown } | null;
+    const description = parsed?.description;
+    return typeof description === "string" ? description : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   }
 }
 
@@ -127,8 +128,8 @@ async function readReadmeSummary(repoRoot: string) {
       const content = await readFile(path.join(repoRoot, filename), "utf8");
       const summary = extractReadmeSummary(content);
       if (summary) return summary;
-    } catch {
-      // Try the next README candidate.
+    } catch (error) {
+      if (!isNodeErrorCode(error, "ENOENT")) throw error;
     }
   }
 

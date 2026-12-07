@@ -25,6 +25,7 @@ import { saveConfig } from "../config/save-config.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import { parseConfig } from "../config/validate-config.js";
 import { listGhOwnerCandidates, listGhRepositories } from "../shared/gh.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import { info, success } from "../shared/logger.js";
 import { planWorkspace } from "../workspace/plan-workspace.js";
 import { WorkspaceSyncConflictError } from "../workspace/safe-links.js";
@@ -512,8 +513,7 @@ async function withConfigUpdate<T>(
     try {
       lease = await open(lockPath, "wx", 0o600);
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "EEXIST")
-        throw busy();
+      if (isNodeErrorCode(error, "EEXIST")) throw busy();
       throw error;
     }
     await lease.writeFile(
@@ -676,8 +676,9 @@ async function fileExists(filePath: string) {
   try {
     await access(filePath);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isNodeErrorCode(error, "ENOENT")) return false;
+    throw error;
   }
 }
 

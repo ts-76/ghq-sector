@@ -1,6 +1,7 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { getRuntimePaths } from "../config/machine-paths.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import {
   getRepoDestinationPath,
@@ -112,7 +113,8 @@ export async function planWorkspace(
 
         try {
           await access(ghqPath);
-        } catch {
+        } catch (error) {
+          if (!isNodeErrorCode(error, "ENOENT")) throw error;
           available = false;
         }
 

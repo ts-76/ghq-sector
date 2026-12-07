@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import YAML from "yaml";
 import { DEFAULT_CONFIG_BASENAME } from "../shared/constants.js";
+import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "./schema.js";
 import { parseConfig } from "./validate-config.js";
 
@@ -61,7 +62,7 @@ async function loadConfigFile(
     const config = parseConfig(parsed);
     return { path: configPath, config, raw };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isNodeErrorCode(error, "ENOENT")) {
       return null;
     }
 
@@ -77,7 +78,7 @@ async function statConfigPath(configPath: string) {
   try {
     return await stat(configPath);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isNodeErrorCode(error, "ENOENT")) {
       return null;
     }
 
