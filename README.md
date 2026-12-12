@@ -3,39 +3,24 @@
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 <a href="https://flatt.tech/oss/gmo/trampoline" target="_blank" rel="noopener noreferrer"><img src="https://flatt.tech/assets/images/badges/gmo-oss.svg" height="24px"/></a>
 
-You want to work across many repositories with AI agents. But how do you organize them?
+**Build a virtual monorepo for AI coding agents from independent Git repositories.**
 
-- **Manage directories by hand?** Hard to reproduce on another machine.
-- **Git submodules?** Even more painful.
-- **Just use `ghq`?** Great for cloning — but as repos pile up, the flat layout becomes hard to navigate.
+Adding a field to an API response? Give your agent one place to trace the change through the API, web client, and docs. Choose the repositories for the task. ghq-sector links them into one workspace and generates a root `AGENTS.md` showing what each repository owns and where to find its instructions.
 
-`ghq-sector` solves this by layering **categorized workspace views** on top of `ghq`. Your clones stay where `ghq` put them. On top of that, `ghq-sector` builds a structured working area with category directories, symlinks, and a generated VS Code `.code-workspace` — reproducible across machines with a single config file.
+English | [日本語](./docs/README.ja.md) · [Quick start](#quick-start)
 
-![ghq-sector UI demo](./ghq-sector.gif)
+```text
+~/workspace/orders/
+├── AGENTS.md
+├── apps/
+│   └── web       → ~/ghq/github.com/acme/web
+├── services/
+│   └── orders    → ~/ghq/github.com/acme/orders
+└── docs/
+    └── handbook  → ~/ghq/github.com/acme/handbook
+```
 
-**Language:** English | [日本語](./docs/README.ja.md)
-
-## What it does
-
-`ghq-sector` helps you:
-
-- keep clones managed by `ghq` (no duplication, no submodules)
-- organize repos into human-readable categories (`projects`, `tools`, `docs`, …)
-- generate a `.code-workspace` file so editors and AI agents see a clean, structured workspace
-- manage everything visually or as raw JSON — and reproduce it anywhere
-
-## Why this matters
-
-A symlink-only workspace is easy to understand, but the symlinks themselves are machine-local state. They embed real filesystem paths, so copying the workspace directory to another machine is not enough when `ghqRoot`, usernames, or home directory layouts differ.
-
-`ghq-sector` makes the **config file** the source of truth instead of the symlinks:
-
-- keep one portable JSON/YAML config in version control
-- regenerate the local workspace from that config on each machine
-- adapt to different `ghqRoot` and `workspaceRoot` values without hand-editing every link
-- detect drift with `gsec doctor` and repair it with `gsec sync`
-
-In other words, the value is not just “create symlinks once,” but “rebuild the same categorized workspace reliably on any machine.”
+Each link points to an existing `ghq` checkout. Edits change the original files. Branches, commits, and pull requests stay separate. Share the JSON or YAML config to rebuild the same layout on another machine.
 
 ## Requirements
 
@@ -52,50 +37,52 @@ In other words, the value is not just “create symlinks once,” but “rebuild
 
 If `gsec sync` or `gsec apply` fails with `EPERM: operation not permitted, symlink ...`, rerun the command from an elevated shell or enable Developer Mode first.
 
-## Install
-
-Run without installing:
-
-```bash
-npx ghq-sector init
-bunx ghq-sector init
-```
-
-Install globally:
-
-```bash
-npm install -g ghq-sector
-gsec --help
-```
-
-> [!NOTE]
-> `gsec` is the installed shorthand command. When you run `ghq-sector` through `npx` or `bunx`, use `ghq-sector ...` instead. `gsec` becomes available after a local or global installation that exposes the package binaries.
-
-Package pages:
-
-- npm: <https://www.npmjs.com/package/ghq-sector>
-- npmx: <https://npmx.dev/package/ghq-sector>
-
 ## Quick start
 
-Get started without installing:
+Save this as `ghq-sector.config.json` in an empty directory. Replace `acme` and the repository names with your own. Use `description` to tell the agent which changes belong in each repository.
 
-```bash
-npx ghq-sector init
-# or
-bunx ghq-sector init
+```json
+{
+  "ghqRoot": "~/ghq",
+  "workspaceRoot": "~/workspace/orders",
+  "categories": ["apps", "services", "docs"],
+  "repos": [
+    { "provider": "github.com", "owner": "acme", "name": "web", "category": "apps", "description": "Order history UI and API client" },
+    { "provider": "github.com", "owner": "acme", "name": "orders", "category": "services", "description": "Order API and response schema" },
+    { "provider": "github.com", "owner": "acme", "name": "handbook", "category": "docs", "description": "Public API examples" }
+  ]
+}
 ```
 
-Then open the visual config editor to manage your workspace:
-
 ```bash
-gsec edit
+npx ghq-sector apply
+npx ghq-sector doctor
+cd ~/workspace/orders
 ```
 
-The editor is built with [visual-json](https://github.com/vercel-labs/visual-json) — edit your config visually or as raw JSON, preview changes, and apply them in one place. See [Commands](#commands) for the full CLI reference.
+`apply` clones missing repositories, creates links, and generates `AGENTS.md`. Check the links with `doctor`, then start your agent in the workspace root and try this prompt.
+
+> Read the root AGENTS.md and each repository’s instructions. If we add deliveryDate to the order response, where will it affect the UI and public docs? List the files and tests for each repository before making any edits.
+
+If your agent cannot follow a link, check whether it has access to the target checkout. Workspaces pointing to the same clone share uncommitted changes.
+
+### Customize the agent’s context
+
+- `sync`, `apply`, and `clone` refresh the root `AGENTS.md`. Keep team rules outside the `<!-- ghq-sector:start -->` and `<!-- ghq-sector:end -->` markers so they survive sync.
+- Set `repos[].description` (up to 120 characters). Otherwise ghq-sector takes up to 30 characters from the package description or README, in that order. It lists the names of any root-level `AGENTS.md` and `CLAUDE.md` files in each checkout without copying their contents.
+- After changing the original config, run `npx ghq-sector sync` from its directory. Use `apply` if new clones are needed. Review hooks and resource destinations before applying a shared config.
+
+### Set up visually
+
+Run `npx ghq-sector init` in an empty directory and choose to open the editor to add repositories, preview changes, and apply. Reopen it with `npx ghq-sector edit`.
+
+![ghq-sector UI demo](./ghq-sector.gif)
+
+The examples below use `gsec`, the shorthand installed by `npm install -g ghq-sector`. You can substitute `npx ghq-sector` or `bunx ghq-sector` throughout.
 
 ## What it creates
 
+- `workspaceRoot/AGENTS.md` with a repository map and instruction file names
 - `ghq-sector.config.json`
 - category directories under `workspaceRoot`
 - symlinks pointing to repositories managed by `ghq`
@@ -161,6 +148,15 @@ Options:
 - `--ghq-root <path>`: set the `ghq` root directory
 - `--workspace-root <path>`: set the workspace root
 - `--yes`: skip prompts and use defaults
+
+### `gsec context`
+
+```bash
+gsec context
+gsec context --json --config ./ghq-sector.config.json
+```
+
+Print the generated portion of `AGENTS.md` without cloning, writing files, or running hooks. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, and `instructions`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
 
 ### `gsec sync`
 
@@ -291,12 +287,6 @@ Behavior:
 - resolves duplicate `frontmatter.name` values deterministically by `repos` order in the config
 - records skipped duplicates and parse/name warnings in `workspaceRoot/.ghq-sector/agent-skills-report.json` and `.md`
 - preview in `gsec edit` stays read-only; actual links and reports are created only during apply/sync/clone
-
-## AI workflow angle
-
-`ghq-sector` is not an autonomous agent — it is the workspace layer *around* your AI workflow.
-
-AI tools work best when your repositories are easy to discover and grouped by purpose. `ghq-sector` gives agents a stable, categorized filesystem to operate in, while keeping humans in control of what goes where.
 
 ## Support
 

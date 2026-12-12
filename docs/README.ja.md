@@ -2,37 +2,24 @@
 
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 
-AI agent と一緒にたくさんのリポジトリで作業したい。でも、どうやって管理する？
+**複数のリポジトリを、AI エージェントがひとつの作業場所から扱える「仮想モノレポ」に。**
 
-- **ディレクトリを自分で作って整理する？** 別のマシンに持ち出しにくい。
-- **Git submodule にする？** それこそ大変だ。
-- **`ghq` をそのまま使う？** clone 管理は楽だけど、リポジトリが増えてくるとフラットな構造が辛くなる。
+たとえば、注文 API に項目を追加するとき、画面と仕様書のどこに影響するでしょうか。ghq-sector を使うと、関係するリポジトリだけをまとめて、各リポジトリの役割と作業指示の場所をルートの `AGENTS.md` でエージェントに伝えられます。
 
-`ghq-sector` は、`ghq` の上に**カテゴリ別の workspace view** を重ねることでこれを解決します。clone は `ghq` に任せたまま、カテゴリ directory・symlink・VS Code 用 `.code-workspace` を一枚の config file から再現可能な形で構築します。
+[English](../README.md) | 日本語 · [クイックスタート](#クイックスタート)
 
-![ghq-sector UI demo](../ghq-sector.gif)
+```text
+~/workspace/orders/
+├── AGENTS.md
+├── apps/
+│   └── web       → ~/ghq/github.com/acme/web
+├── services/
+│   └── orders    → ~/ghq/github.com/acme/orders
+└── docs/
+    └── handbook  → ~/ghq/github.com/acme/handbook
+```
 
-**Language:** [English](../README.md) | 日本語
-
-## できること
-
-- clone 済み repository は `ghq` に集約したまま（重複なし、submodule なし）
-- `projects`・`tools`・`docs` などのカテゴリで整理
-- editor や AI agent が扱いやすい `.code-workspace` を自動生成
-- visual editor または raw JSON で管理 — どのマシンでも再現可能
-
-## なぜ価値があるのか
-
-symlink ベースの workspace は単純で分かりやすい一方、symlink 自体はマシン固有の状態です。実際の filesystem path を含むため、`ghqRoot`、ユーザー名、home directory の構成が違う別マシンへ workspace directory をそのままコピーしても、そのままでは使えないことがあります。
-
-`ghq-sector` は symlink そのものではなく **config file を source of truth** にします。
-
-- 持ち運ぶのは 1 つの JSON/YAML config だけでよい
-- 各マシンでその config から local workspace を再生成できる
-- `ghqRoot` や `workspaceRoot` が違っても link を手で張り直さなくてよい
-- `gsec doctor` でズレを検出し、`gsec sync` で再同期できる
-
-つまり価値は「一度 symlink を作ること」ではなく、「同じカテゴリ付き workspace をどのマシンでも確実に復元できること」です。
+各ディレクトリは `ghq` で管理しているクローンへのシンボリックリンクです。編集は元のクローンに反映され、ブランチ、コミット、PR はリポジトリごとに独立しています。別のマシンでは、共有した JSON / YAML 設定から同じ構成を再現できます。
 
 ## 必要環境
 
@@ -49,50 +36,52 @@ symlink ベースの workspace は単純で分かりやすい一方、symlink �
 
 `gsec sync` や `gsec apply` 実行時に `EPERM: operation not permitted, symlink ...` が出る場合は、管理者権限の shell で再実行するか、先に開発者モードを有効にしてください。
 
-## インストール
-
-インストールせずに実行:
-
-```bash
-npx ghq-sector init
-bunx ghq-sector init
-```
-
-グローバルインストール:
-
-```bash
-npm install -g ghq-sector
-gsec --help
-```
-
-> [!NOTE]
-> `gsec` はインストール後に使える短縮コマンドです。`npx` や `bunx` で `ghq-sector` を直接実行する場合は、`gsec` ではなく `ghq-sector ...` を使ってください。`gsec` は package の binary がローカルまたはグローバルに配置されたあとに利用できます。
-
-パッケージページ:
-
-- npm: <https://www.npmjs.com/package/ghq-sector>
-- npmx: <https://npmx.dev/package/ghq-sector>
-
 ## クイックスタート
 
-インストール不要ですぐ始められます:
+空のディレクトリに次の内容を `ghq-sector.config.json` として保存します。`acme` と各リポジトリ名は実際のものに置き換え、`description` にはどの変更を担当するかを書きます。
 
-```bash
-npx ghq-sector init
-# または
-bunx ghq-sector init
+```json
+{
+  "ghqRoot": "~/ghq",
+  "workspaceRoot": "~/workspace/orders",
+  "categories": ["apps", "services", "docs"],
+  "repos": [
+    { "provider": "github.com", "owner": "acme", "name": "web", "category": "apps", "description": "Order history UI and API client" },
+    { "provider": "github.com", "owner": "acme", "name": "orders", "category": "services", "description": "Order API and response schema" },
+    { "provider": "github.com", "owner": "acme", "name": "handbook", "category": "docs", "description": "Public API examples" }
+  ]
+}
 ```
 
-続いて visual config editor でワークスペースを管理:
-
 ```bash
-gsec edit
+npx ghq-sector apply
+npx ghq-sector doctor
+cd ~/workspace/orders
 ```
 
-エディタは [visual-json](https://github.com/vercel-labs/visual-json) を使って構築されており、visual / raw JSON の両方で config を編集し、変更を preview して apply できます。CLI の全コマンドは[コマンド](#コマンド)セクションを参照してください。
+`apply` は不足しているリポジトリをクローンし、リンクと `AGENTS.md` を生成します。`doctor` でリンク先を確認したら、このディレクトリでエージェントを起動し、たとえば次のように依頼します。
+
+> ルートの AGENTS.md と各リポジトリの作業指示を読んでください。注文 API のレスポンスに deliveryDate を追加する場合、画面と公開ドキュメントのどこに影響しますか？ まだ編集せず、該当ファイルと必要なテストをリポジトリごとに挙げてください。
+
+エージェントがリンク先を読めない場合は、対象のクローンがアクセス許可の範囲に入っているか確認してください。同じクローンを複数のワークスペースから編集すると、未コミットの変更も共有されます。
+
+### エージェントに渡す情報を調整する
+
+- `sync`、`apply`、`clone` はルートの `AGENTS.md` を更新します。チームのルールは `<!-- ghq-sector:start -->` と `<!-- ghq-sector:end -->` で囲まれた範囲の外に書くと、再同期後も残ります。
+- 説明には `repos[].description`（最大120文字）を優先し、省略時は `package.json` の説明、README の順で最大30文字を抜粋します。各リポジトリ直下の `AGENTS.md` と `CLAUDE.md` はファイル名だけを掲載します。
+- 設定を変更したら、元の設定ファイルがあるディレクトリで `npx ghq-sector sync` を実行します。新たにクローンが必要な場合は `apply` を使います。共有された設定は実行前にフックやコピー先を確認してください。
+
+### 画面から設定する
+
+空のディレクトリで `npx ghq-sector init` を実行し、エディタを開くと、リポジトリの追加、プレビュー、適用ができます。再度開くには `npx ghq-sector edit` を使います。
+
+![設定エディタの操作例](../ghq-sector.gif)
+
+以降の例では `npm install -g ghq-sector` で使える短縮コマンド `gsec` を使います。インストールしない場合は `npx ghq-sector` または `bunx ghq-sector` に読み替えてください。
 
 ## 作成されるもの
 
+- `workspaceRoot/AGENTS.md`（リポジトリ一覧と作業指示の場所）
 - `ghq-sector.config.json`
 - `workspaceRoot` 配下の category directory
 - `ghq` 管理下の repository を指す symlink
@@ -147,6 +136,15 @@ gsec init --ghq-root ~/ghq --workspace-root ~/workspace/sector --yes
 - `--ghq-root <path>`: `ghq` の root directory を指定
 - `--workspace-root <path>`: workspace root を指定
 - `--yes`: 対話をスキップして default を使う
+
+### `gsec context`
+
+```bash
+gsec context
+gsec context --json --config ./ghq-sector.config.json
+```
+
+設定から生成する `AGENTS.md` の管理部分を標準出力に表示します。クローン、ファイルの書き込み、フックの実行は行いません。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
 
 ### `gsec sync`
 
@@ -277,12 +275,6 @@ repository 内に分散した agent skill を `ghq-sector` で同期したい場
 - `frontmatter.name` が重複した skill は config の `repos` 順で winner を決めます
 - skip された duplicate と parse/name warning を `workspaceRoot/.ghq-sector/agent-skills-report.json` と `.md` に出力します
 - `gsec edit` の preview は read-only のままで、実際の link と report は apply / sync / clone 時だけ作成されます
-
-## AI workflow 観点での位置づけ
-
-`ghq-sector` 自体は autonomous agent ではありません。AI workflow の*まわりに置く* workspace layer です。
-
-AI ツールはリポジトリが見つけやすく用途ごとに整理されているほど使いやすくなります。`ghq-sector` は、agent に安定したカテゴリ別 filesystem を渡しつつ、何をどこに置くかの管理責任は人間が持ち続けられるようにします。
 
 ## サポート
 
