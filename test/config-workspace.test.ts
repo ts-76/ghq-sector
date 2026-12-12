@@ -261,7 +261,7 @@ describe("AGENTS.md generation", () => {
       await import("../src/workspace/generate-agents-md.js");
     const agentsMdPath = await generateAgentsMd(config);
     expect(await readFile(agentsMdPath, "utf8")).toContain(
-      "  life/ - README summary",
+      "projects/life/ - README summary",
     );
   });
 
@@ -296,10 +296,12 @@ describe("AGENTS.md generation", () => {
     expect(content).toContain("# AGENTS.md");
     expect(content).toContain("<!-- ghq-sector:start -->");
     expect(content).toContain("projects/");
-    expect(content).toContain("  life/ - Personal knowledge and automa…");
+    expect(content).toContain(
+      "projects/life/ - Personal knowledge and automa…",
+    );
     expect(content).toContain("tools/");
-    expect(content).toContain("  dotfiles/ - Dotfiles");
-    expect(content).toContain("docs/");
+    expect(content).toContain("tools/dotfiles/ - Dotfiles");
+    expect(content).toContain("github.com/ts-76/life");
   });
 
   it("updates only the managed block and removes entries no longer in config", async () => {
@@ -334,7 +336,7 @@ describe("AGENTS.md generation", () => {
     expect(content).toContain("Keep this.");
     expect(content).toContain("Keep this too.");
     expect(content).toContain("projects/");
-    expect(content).toContain("  life/ - Life");
+    expect(content).toContain("projects/life/ - Life");
     expect(content).not.toContain("old/");
     expect(content).not.toContain("stale/");
     expect(content).not.toContain("tools/");
@@ -420,7 +422,7 @@ describe("AGENTS.md generation", () => {
     expect(content).toContain("Keep this.");
     expect(content).toContain("Keep this too.");
     expect(content).toContain("projects/");
-    expect(content).toContain("  life/ - Life");
+    expect(content).toContain("projects/life/ - Life");
     expect(content).not.toContain("old/");
     expect(content).not.toContain("stale/");
   });

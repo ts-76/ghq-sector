@@ -7,6 +7,11 @@ import { runEdit } from "../commands/edit.js";
 import { runInit } from "../commands/init.js";
 import { runSync } from "../commands/sync.js";
 import { loadConfig } from "../config/load-config.js";
+import { resolveConfigForCurrentMachine } from "../config/machine-paths.js";
+import {
+  buildAgentContext,
+  buildAgentsMdSection,
+} from "../workspace/generate-agents-md.js";
 
 const cli = cac("ghq-sector");
 
@@ -26,6 +31,20 @@ cli
       format,
       yes: Boolean(options.yes),
     });
+  });
+
+cli
+  .command("context", "print the repository map for AI agents without syncing")
+  .option("--config <path>", "config file or directory containing it")
+  .option("--json", "print machine-readable context")
+  .action(async (options) => {
+    const loaded = await loadConfig(options.config);
+    const config = await resolveConfigForCurrentMachine(loaded.config);
+    process.stdout.write(
+      options.json
+        ? JSON.stringify(await buildAgentContext(config), null, 2) + "\n"
+        : await buildAgentsMdSection(config),
+    );
   });
 
 cli.command("sync", "sync workspace from config").action(async () => {
