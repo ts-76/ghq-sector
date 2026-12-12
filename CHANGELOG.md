@@ -1,11 +1,11 @@
 # Changelog
 
-## [1.5.0](https://github.com/ts-76/ghq-sector/compare/v1.4.2...v1.5.0) (2026-12-12)
+## [1.5.0](https://www.npmjs.com/package/ghq-sector/v/1.5.0) (2026-12-12)
 
 
 ### Features
 
-* build virtual monorepo context for AI coding agents ([#66](https://github.com/ts-76/ghq-sector/issues/66)) ([2db3fa6](https://github.com/ts-76/ghq-sector/commit/2db3fa6df4e11fac2c669b0dbdc81dd2effd2f46))
+* Add `gsec context` and `gsec context --json` to inspect a virtual monorepo without syncing. The generated `AGENTS.md` now lists repository roles, paths, and instruction files. ([#66](https://github.com/ts-76/ghq-sector/pull/66)) ([2db3fa6](https://github.com/ts-76/ghq-sector/commit/2db3fa6df4e11fac2c669b0dbdc81dd2effd2f46))
 
 ## [1.4.2](https://www.npmjs.com/package/ghq-sector/v/1.4.2) (2026-12-07)
 
