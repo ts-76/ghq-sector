@@ -3,7 +3,7 @@ name: ghq-sector-cli
 description: >
   Step-by-step guide for using ghq-sector (gsec) — a CLI that layers categorized workspace views
   on top of ghq. Use this skill whenever the user asks about setting up ghq-sector, running gsec
-  commands (init, clone, sync, edit, doctor, apply), configuring ghq-sector.config.json, managing
+  commands (init, context, clone, sync, edit, doctor, apply), configuring ghq-sector.config.json, managing
   multi-repo workspaces with AI agents, or organizing ghq-managed repositories into categories.
   Also use when the user mentions ghq-sector, gsec, workspace views, categorized repos, or
   .code-workspace generation with ghq, even if they don't explicitly name the tool.
@@ -11,7 +11,7 @@ description: >
 
 # ghq-sector CLI Usage Guide
 
-ghq-sector builds a categorized workspace on top of `ghq` — keeping clones where `ghq` put them while creating a clean directory structure with symlinks, copied resources, and a `.code-workspace` file.
+ghq-sector builds a virtual monorepo from separate ghq checkouts. Start in the workspace root and read its AGENTS.md. Follow applicable instructions in each affected repository. Edits through links change the original checkout. Check Git status, run tests, and review diffs per repository.
 
 ## Prerequisites
 
@@ -28,7 +28,7 @@ npx ghq-sector init
 This creates `ghq-sector.config.json`, the workspace root, and default category directories. After init, open the visual editor:
 
 ```
-gsec edit
+npx ghq-sector edit
 ```
 
 If installed globally (`npm install -g ghq-sector`), use the `gsec` shorthand. Otherwise use `npx ghq-sector` or `bunx ghq-sector`.
@@ -76,6 +76,10 @@ gsec clone owner/repo --yes
 - `--owner <name>` — override the repo owner
 - `--provider <name>` — override the git provider
 - `--yes` — skip owner selection, use active/default account
+
+### `gsec context` — Inspect a workspace before changing it
+
+Run `gsec context --json` from the config directory, or pass `--config <path>`. Use `repos[].path` relative to `workspaceRoot` and `repos[].instructions` relative to each checkout. The output describes configured paths, including missing clones. Verify links with `gsec doctor`. Without `--json` the command prints the generated Markdown block. Neither mode writes files or executes hooks.
 
 ### `gsec sync` — Regenerate workspace from config
 
@@ -161,7 +165,7 @@ gsec apply
 
 ### AGENTS.md repository descriptions
 
-When `gsec sync`, `gsec apply`, or `gsec clone` updates `AGENTS.md`, ghq-sector writes a managed directory structure block. Each repo line uses a short description of 30 characters or fewer.
+When `gsec sync`, `gsec apply`, or `gsec clone` updates `AGENTS.md`, ghq-sector writes a managed directory structure block. Keep handwritten instructions outside the generated block. Configured descriptions are limited to 120 characters in the map, inferred summaries to 30.
 
 Description source order:
 1. `repos[].description` in the ghq-sector config
