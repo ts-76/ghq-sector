@@ -1,11 +1,11 @@
 # Changelog
 
-## [1.6.0](https://github.com/ts-76/ghq-sector/compare/v1.5.0...v1.6.0) (2026-12-13)
+## [1.6.0](https://www.npmjs.com/package/ghq-sector/v/1.6.0) (2026-12-13)
 
 
 ### Features
 
-* index independent ghq repositories for local search and scoped context ([#70](https://github.com/ts-76/ghq-sector/issues/70)) ([07a7b1e](https://github.com/ts-76/ghq-sector/commit/07a7b1e67140cce79867d7db02ae4fc4238fe100)), refs [#69](https://github.com/ts-76/ghq-sector/issues/69)
+* Discover independent repositories with `gsec index`, `gsec list`, and `gsec search`. Inspect a single checkout with `gsec context <repository>` or search live files with `gsec grep` (requires ripgrep). Keep the generated `.ghq-sector/index.json` local. ([#70](https://github.com/ts-76/ghq-sector/pull/70)) ([07a7b1e](https://github.com/ts-76/ghq-sector/commit/07a7b1e67140cce79867d7db02ae4fc4238fe100)), refs [#69](https://github.com/ts-76/ghq-sector/issues/69)
 
 ## [1.5.0](https://www.npmjs.com/package/ghq-sector/v/1.5.0) (2026-12-12)
 
