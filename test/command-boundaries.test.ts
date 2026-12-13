@@ -85,6 +85,14 @@ describe("init workflow", () => {
         format: "json",
       });
 
+      expect(
+        JSON.parse(
+          await readFile(
+            path.join(workspaceRoot, ".ghq-sector/index.json"),
+            "utf8",
+          ),
+        ).repositories,
+      ).toEqual([]);
       expect(runEdit).toHaveBeenCalledWith({
         config: path.join(cwd, "ghq-sector.config.json"),
       });
@@ -551,7 +559,7 @@ describe("clone workflow", () => {
     );
   });
 
-  it("preserves an existing repo description when recloning the same repo", async () => {
+  it("preserves existing repo tags and description when recloning the same repo", async () => {
     const config = {
       ...createConfig("/tmp/project"),
       repos: [
@@ -561,6 +569,7 @@ describe("clone workflow", () => {
           name: "repo",
           category: "projects",
           description: "Existing short summary",
+          tags: ["cli", "oss"],
         },
       ],
     };
@@ -627,6 +636,7 @@ describe("clone workflow", () => {
     });
 
     expect(result.repo.description).toBe("Existing short summary");
+    expect(result.repo.tags).toEqual(["cli", "oss"]);
     expect(saveConfig).toHaveBeenCalledWith(
       "/tmp/project/ghq-sector.config.json",
       expect.objectContaining({
@@ -637,6 +647,7 @@ describe("clone workflow", () => {
             name: "repo",
             category: "projects",
             description: "Existing short summary",
+            tags: ["cli", "oss"],
           }),
         ],
       }),

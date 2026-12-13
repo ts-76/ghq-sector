@@ -1,17 +1,13 @@
 #!/usr/bin/env node
 import { cac } from "cac";
 import { runApply } from "../commands/apply.js";
+import { runCatalog } from "../commands/catalog.js";
 import { runClone } from "../commands/clone.js";
 import { runDoctor } from "../commands/doctor.js";
 import { runEdit } from "../commands/edit.js";
 import { runInit } from "../commands/init.js";
 import { runSync } from "../commands/sync.js";
 import { loadConfig } from "../config/load-config.js";
-import { resolveConfigForCurrentMachine } from "../config/machine-paths.js";
-import {
-  buildAgentContext,
-  buildAgentsMdSection,
-} from "../workspace/generate-agents-md.js";
 
 const cli = cac("ghq-sector");
 
@@ -33,19 +29,49 @@ cli
     });
   });
 
-cli
-  .command("context", "print the repository map for AI agents without syncing")
-  .option("--config <path>", "config file or directory containing it")
-  .option("--json", "print machine-readable context")
-  .action(async (options) => {
-    const loaded = await loadConfig(options.config);
-    const config = await resolveConfigForCurrentMachine(loaded.config);
-    process.stdout.write(
-      options.json
-        ? JSON.stringify(await buildAgentContext(config), null, 2) + "\n"
-        : await buildAgentsMdSection(config),
+for (const [op, args, help] of [
+  ["index", "", "update the local repository catalog"],
+  ["list", "", "list repositories in config order"],
+  ["search", " <query>", "rank repositories by metadata matches"],
+  ["grep", " <literal>", "search checkout files with ripgrep"],
+  [
+    "context",
+    " [repository]",
+    "print the workspace map or a repository's details",
+  ],
+] as const) {
+  const command = cli
+    .command(op + args, help)
+    .option("--config <path>", "config file or directory containing it")
+    .option("--json", "print machine-readable results");
+  if (op === "index")
+    command.option("--rebuild", "replace the index from scratch");
+  if (op !== "index" && op !== "context") {
+    command
+      .option("--refresh", "refresh the catalog before querying")
+      .option("--category <name>", "filter by category")
+      .option("--tag <name>", "filter by tag")
+      .option("--language <name>", "filter by language")
+      .option("--technology <name>", "filter by detected technology")
+      .option("--dependency <name>", "filter by package name")
+      .option(
+        "--has <name>",
+        "agents-md, claude-md, readme, skills, ci or indexed file",
+      );
+  }
+  const reportError = (error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  };
+  if (args)
+    command.action((term, options) =>
+      runCatalog(op, term, options).catch(reportError),
     );
-  });
+  else
+    command.action((options) =>
+      runCatalog(op, undefined, options).catch(reportError),
+    );
+}
 
 cli.command("sync", "sync workspace from config").action(async () => {
   await runSync();

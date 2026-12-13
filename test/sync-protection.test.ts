@@ -488,6 +488,13 @@ describe("isolated CLI sync/apply", () => {
         expect(result.stderr).toBe("");
         expect(result.status).toBe(0);
         expect(await readlink(destination)).toBe(source);
+        const catalog = JSON.parse(
+          await readFile(
+            path.join(config.workspaceRoot, ".ghq-sector", "index.json"),
+            "utf8",
+          ),
+        );
+        expect(catalog.repositories[0].status).toBe("linked");
       }
       expect(await readFile(path.join(source, "keep.txt"), "utf8")).toBe(
         "source contents",

@@ -162,7 +162,7 @@ async function readReadmeSummary(repoRoot: string) {
   return null;
 }
 
-function extractReadmeSummary(content: string) {
+export function extractReadmeSummary(content: string) {
   for (const line of content.split(/\r?\n/)) {
     const normalized = line
       .replace(/^#+\s+/, "")
