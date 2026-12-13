@@ -1,14 +1,16 @@
-# ghq-sector
+# <img src="./logo.svg" width="38" align="center" alt=""> ghq-sector
 
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 
-**複数のリポジトリを、AI エージェントがひとつの作業場所から扱える「仮想モノレポ」に。**
+**プロジェクトをカテゴリで整理し、リポジトリを横断してコードを探せます。**
 
-たとえば、注文 API に項目を追加するとき、画面と仕様書のどこに影響するでしょうか。ghq-sector を使うと、関係するリポジトリだけをまとめて、各リポジトリの役割と作業指示の場所をルートの `AGENTS.md` でエージェントに伝えられます。
+「あの検索欄、どこで作ったっけ？」そんなときは、アプリや共通 UI、実験用のリポジトリをまとめて[検索](#リポジトリ検索)。`gsec grep SearchBox` で、コンポーネントの実装と、それを使っている画面の両方を探せます。
 
 [English](../README.md) | 日本語 · [クイックスタート](#クイックスタート)
 
-個人の開発環境に、互いに独立したプロダクトや実験、資料をまとめることもできます。[リポジトリ検索](#リポジトリ検索)で、以前使ったライブラリや実装を探せます。
+https://github.com/user-attachments/assets/a118610b-70f3-455a-b7ee-23bab17de0b0
+
+AI エージェントにも、作業に必要なリポジトリをまとめて渡せます。たとえば注文 API、Web アプリ、仕様書をひとつの作業場所にリンクし、それぞれの役割と指示書の場所をルートの `AGENTS.md` に自動でまとめます。
 
 ```text
 ~/workspace/orders/

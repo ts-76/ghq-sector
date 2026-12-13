@@ -1,15 +1,17 @@
-# ghq-sector
+# <img src="./docs/logo.svg" width="38" align="center" alt=""> ghq-sector
 
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 <a href="https://flatt.tech/oss/gmo/trampoline" target="_blank" rel="noopener noreferrer"><img src="https://flatt.tech/assets/images/badges/gmo-oss.svg" height="24px"/></a>
 
-**Build a virtual monorepo for AI coding agents from independent Git repositories.**
+**Group projects by category and search across independent Git repositories.**
 
-Adding a field to an API response? Give your agent one place to trace the change through the API, web client, and docs. Choose the repositories for the task. ghq-sector links them into one workspace and generates a root `AGENTS.md` showing what each repository owns and where to find its instructions.
+Where did you build that search box? [Search across your projects](#repository-search) with `gsec grep SearchBox` to find the component in a UI library and see how other apps use it.
 
 English | [日本語](./docs/README.ja.md) · [Quick start](#quick-start)
 
-Your workspace can also mix independent products, experiments, and notes. [Search the catalog](#repository-search) to find a library or implementation you used before.
+https://github.com/user-attachments/assets/a118610b-70f3-455a-b7ee-23bab17de0b0
+
+For AI coding agents, ghq-sector also builds a virtual monorepo. Link the order API, web app, and docs into one workspace. The generated root `AGENTS.md` tells the agent what each repository owns and where to find its instructions.
 
 ```text
 ~/workspace/orders/
