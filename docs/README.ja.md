@@ -29,6 +29,20 @@
 - `ghq`
 - `gh`（editor の GitHub repository suggestion や shorthand owner 解決で使用）
 
+### Nix で使う
+
+Apple Silicon 搭載の Mac と Linux（x86_64、ARM64）に対応しています。Nix の `nix-command` と `flakes` を有効にし、用途に応じて次のいずれかを実行してください。
+
+```sh
+nix run github:ts-76/ghq-sector -- --help
+nix shell github:ts-76/ghq-sector
+nix profile add github:ts-76/ghq-sector
+```
+
+上から順に、ヘルプの表示、一時的なシェルの起動、プロファイルへのインストールです。シェル内やインストール後は `gsec` と `ghq-sector` のどちらでも実行できます。
+
+Flake は npm 公開版のバージョンを固定し、ローカルエディタと Node.js、ghq、Git、ripgrep、GitHub CLI をまとめて提供します。GitHub アカウントを使う機能には `gh auth login` が必要です。別の Flake からは `packages.${system}.default` を参照できます。
+
 ## Windows での注意
 
 `ghq-sector` は workspace 内に symlink を作成します。Windows では symlink 作成に次のいずれかが必要な場合があります。

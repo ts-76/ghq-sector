@@ -30,6 +30,18 @@ Each link points to an existing `ghq` checkout. Edits change the original files.
 - `ghq`
 - `gh` for GitHub account-aware repo suggestions in the editor and shorthand owner flows
 
+### Install with Nix
+
+With `nix-command` and `flakes` enabled, try the CLI, open a temporary shell, or install it in your profile on Apple Silicon macOS or Linux (x86_64 and ARM64).
+
+```sh
+nix run github:ts-76/ghq-sector -- --help
+nix shell github:ts-76/ghq-sector
+nix profile add github:ts-76/ghq-sector
+```
+
+The flake provides `gsec` and `ghq-sector` from a pinned npm release, including the local editor. It supplies Node.js, ghq, Git, ripgrep and GitHub CLI. Sign in with `gh auth login` for account-aware features. In another flake, use `packages.${system}.default`.
+
 ## Windows note
 
 `ghq-sector` creates symlinks in the workspace. On Windows, creating symlinks may require either:
