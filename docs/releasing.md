@@ -79,7 +79,8 @@ version to install the tarball with strict engine checks and start the CLI.
    `GHQ_SECTOR_STAGING_ENABLED` back to `false` after the stage run.
 5. Once the npm version and provenance match the merged release PR, open a PR
    updating `bootstrap-sha` in `release-please-config.json` to the full SHA from
-   npm provenance. Run `node scripts/check-release-baseline.mjs` from the repo
+   npm provenance. [Update the Nix package](#update-the-nix-package) in the same PR.
+   Run `node scripts/check-release-baseline.mjs` from the repo
    root with Node 24.22.3 to verify the change. After the baseline PR is merged,
    remove the release PR's `autorelease: pending` label so Release Please can
    build the next release PR.
@@ -88,11 +89,25 @@ If the upload outcome is unknown, inspect the npm Staged Packages tab before
 retrying. After correcting a known failure, rerun preparation and staging
 together for the same source and version.
 
+## Update the Nix package
+
+After npm approval, replace `<version>` with the verified public version and run from the repository root:
+
+```sh
+npm install --prefix nix --package-lock-only --save-exact --ignore-scripts --no-fund --registry=https://registry.npmjs.org "ghq-sector@<version>"
+git diff -- nix/
+nix flake check --no-update-lock-file --all-systems --no-build
+nix flake check --no-update-lock-file -L
+nix run . -- --help
+```
+
+Commit both npm files under `nix/`. Review the registry URLs, integrity hashes and runtime dependency changes. The flake unpacks JavaScript packages without running install scripts. Revisit packaging if a release adds native modules or requires lifecycle scripts. Update `flake.lock` separately with `nix flake update nixpkgs` and repeat the Nix checks.
+
 ## Published baseline check
 
 The **Release baseline** workflow checks `main` daily and can be dispatched
 manually on `main`. It compares `bootstrap-sha` with the source commit in npm
-provenance for the public `ghq-sector@latest` version. An open release PR or a
+provenance for the public `ghq-sector@latest` version. It also compares the Nix lock entry with the published version and tarball integrity. An open release PR or a
 staged release awaiting npm approval does not affect the check. If the check
 reports a mismatch, confirm the expected SHA against the published provenance
 and follow step 5 above. Registry or provenance errors are also reported by the

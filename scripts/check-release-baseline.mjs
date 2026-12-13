@@ -17,7 +17,11 @@ async function registryJson(path, request) {
   return response.json();
 }
 
-export async function checkReleaseBaseline(bootstrapSha, request = fetch) {
+export async function checkReleaseBaseline(
+  bootstrapSha,
+  nixPin,
+  request = fetch,
+) {
   if (typeof bootstrapSha !== "string" || !commitSha.test(bootstrapSha)) {
     throw new Error("release-please-config.json needs a valid bootstrap-sha");
   }
@@ -57,6 +61,15 @@ export async function checkReleaseBaseline(bootstrapSha, request = fetch) {
         `Update release-please-config.json to the published source SHA.`,
     );
   }
+  if (
+    nixPin?.version !== latest.version ||
+    !latest.dist?.integrity ||
+    nixPin.integrity !== latest.dist.integrity
+  ) {
+    throw new Error(
+      `Update nix/package-lock.json to the published version and integrity of ${release}.`,
+    );
+  }
   return `bootstrap-sha ${bootstrapSha} matches published ${release}.`;
 }
 
@@ -64,8 +77,14 @@ if (import.meta.main) {
   const config = JSON.parse(
     await readFile("release-please-config.json", "utf8"),
   );
+  const lock = JSON.parse(await readFile("nix/package-lock.json", "utf8"));
   try {
-    console.log(await checkReleaseBaseline(config["bootstrap-sha"]));
+    console.log(
+      await checkReleaseBaseline(
+        config["bootstrap-sha"],
+        lock.packages["node_modules/ghq-sector"],
+      ),
+    );
   } catch (error) {
     console.error(`Release baseline check failed: ${error.message}`);
     process.exitCode = 1;

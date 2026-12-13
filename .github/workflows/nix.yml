@@ -1,0 +1,30 @@
+name: Nix
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - .github/workflows/nix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm audit --prefix nix --audit-level=moderate
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          enable_kvm: false
+      - run: nix flake check --no-update-lock-file --all-systems --no-build
+      - run: nix flake check --no-update-lock-file -L
+      - run: nix run . -- --help
