@@ -1,5 +1,6 @@
 export interface JsonSchema {
   type: string;
+  minLength?: number;
   description?: string;
   enum?: string[];
   examples?: string[];
@@ -82,6 +83,12 @@ export function buildJsonSchema(): JsonSchema {
               type: "string",
               description:
                 "Category directory under workspaceRoot where the symlink should be created.",
+            },
+            tags: {
+              type: "array",
+              items: { type: "string", minLength: 1 },
+              description:
+                "Optional labels for local catalog searches, independent of category.",
             },
             description: {
               type: "string",

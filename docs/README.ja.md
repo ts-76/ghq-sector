@@ -8,6 +8,8 @@
 
 [English](../README.md) | 日本語 · [クイックスタート](#クイックスタート)
 
+個人の開発環境に、互いに独立したプロダクトや実験、資料をまとめることもできます。[リポジトリ検索](#リポジトリ検索)で、以前使ったライブラリや実装を探せます。
+
 ```text
 ~/workspace/orders/
 ├── AGENTS.md
@@ -81,6 +83,7 @@ cd ~/workspace/orders
 
 ## 作成されるもの
 
+- `workspaceRoot/.ghq-sector/index.json` （再生成できるローカル検索用台帳）
 - `workspaceRoot/AGENTS.md`（リポジトリ一覧と作業指示の場所）
 - `ghq-sector.config.json`
 - `workspaceRoot` 配下の category directory
@@ -120,6 +123,34 @@ npx skills add https://github.com/ts-76/ghq-sector.git
 
 CLI を実行できる場合は `ghq-sector-cli` を、`ghq-sector` をインストール・実行できず plain shell operation で workspace を再現したい場合は `ghq-sector-manual-workspace` を使ってください。
 
+## リポジトリ検索
+
+「以前 Hono を使った実験を探し、参考になる実装だけ読む」ときは、設定ファイルがある場所で次のように実行します。各リポジトリは独立して扱います。同じカテゴリや技術を使っていても、相互依存や編集の可否は推測しません。
+
+```bash
+gsec index
+gsec list --category experiments --dependency hono
+gsec search cloudflare --language typescript --json
+gsec context experiments/demo --json
+gsec grep 'new Hono(' --category experiments --dependency hono
+```
+
+### 検索条件と結果
+
+- `list` は設定順に表示します。`search` は名前、タグ、依存パッケージ、技術、説明、言語、パス、README の短い抜粋などを大文字小文字を区別せず部分一致で検索します。一致した項目を表示し、名前の完全一致などを優先します。
+- `list`、`search`、`grep` は `--category`、`--tag`、`--language`、`--dependency`（開発用も含む）、`--technology`、`--has` を組み合わせて、すべてに一致するものを絞り込めます。`--has` には `agents-md`、`claude-md`、`readme`、`skills`、`ci`、または台帳にあるファイルの相対パスを指定します。任意のタグは設定の各リポジトリに `"tags": ["oss", "cli"]` のように追加します。
+- `context <repository>` は台帳の詳細を返します。カテゴリ付きパス、`provider/owner/name`、一意な名前を使えます。技術の判定根拠、スクリプト名、指示ファイル、Git の最終コミット、登録時のリンク状態も確認できます。
+- `grep` は別途インストールした ripgrep（`rg`）で、設定から解決したクローン内の現在のファイルを文字列検索します。リンク先はたどらず、隠しファイルや `node_modules`、`dist`、`vendor` などを除外します。出力には実際の行が含まれるので、共有前に確認してください。
+- 各コマンドで `--config <ファイルまたはディレクトリ>` と `--json` が使えます。`list` と `search` は配列、`grep` は `hits` と `missing`、`index` は更新件数や警告を返します。
+
+### 台帳の更新と取り扱い
+
+`init` は台帳がなければ空の台帳を作成します。`sync`、`apply`、`clone` ではリンク同期時に更新します。クローン内の変更を反映するには `gsec index`、または検索時に `--refresh` を使います。設定、HEAD、リンク状態、対象ファイルのサイズや時刻を比較し、変更のない項目を再利用します。台帳がない場合や設定が変わった場合は、通常の検索でもメモリ上で補います。壊れた台帳は `gsec index --rebuild` で再作成できます。
+
+Node.js の依存名とスクリプト名、Go・Rust・Python の主な依存名、設定ファイルに基づく技術の候補を収集します。子パッケージは `package.json` の workspaces と `pnpm-workspace.yaml` の明示パスや `apps/*` 形式に対応します。`**` など複雑なパターンは対象外です。1 MiB を超えるファイルの本文は読み込みません。
+
+`.ghq-sector/index.json` は各マシンで再作成し、Git の管理対象から外してください。ソース全文、スクリプト本文、依存先 URL、環境変数ファイルは保存しません。説明や README の抜粋、非公開の名前が含まれ得るため、機密情報を説明やタグに書かないでください。台帳の更新と検索は設定のフックやプロジェクトのスクリプトを実行しません。
+
 ## コマンド
 
 ### `gsec init`
@@ -144,7 +175,7 @@ gsec context
 gsec context --json --config ./ghq-sector.config.json
 ```
 
-設定から生成する `AGENTS.md` の管理部分を標準出力に表示します。クローン、ファイルの書き込み、フックの実行は行いません。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
+引数を省略すると、設定から生成する `AGENTS.md` の管理部分を標準出力に表示します。クローン、ファイルの書き込み、フックの実行は行いません。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
 
 ### `gsec sync`
 

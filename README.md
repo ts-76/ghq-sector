@@ -9,6 +9,8 @@ Adding a field to an API response? Give your agent one place to trace the change
 
 English | [日本語](./docs/README.ja.md) · [Quick start](#quick-start)
 
+Your workspace can also mix independent products, experiments, and notes. [Search the catalog](#repository-search) to find a library or implementation you used before.
+
 ```text
 ~/workspace/orders/
 ├── AGENTS.md
@@ -82,6 +84,7 @@ The examples below use `gsec`, the shorthand installed by `npm install -g ghq-se
 
 ## What it creates
 
+- `workspaceRoot/.ghq-sector/index.json` (rebuildable local search catalog)
 - `workspaceRoot/AGENTS.md` with a repository map and instruction file names
 - `ghq-sector.config.json`
 - category directories under `workspaceRoot`
@@ -132,6 +135,34 @@ Installed skills:
 
 Use `ghq-sector-cli` when the agent can run the CLI. Use `ghq-sector-manual-workspace` when the agent cannot install or execute `ghq-sector` and must reproduce the workspace with plain shell operations.
 
+## Repository search
+
+Find an experiment that used Hono, then inspect just the relevant checkout. Run these examples from the config directory, substituting your categories and repository paths. Shared tags or dependencies imply no relationship or permission to edit.
+
+```bash
+gsec index
+gsec list --category experiments --dependency hono
+gsec search cloudflare --language typescript --json
+gsec context experiments/demo --json
+gsec grep 'new Hono(' --category experiments --dependency hono
+```
+
+### Filters and results
+
+- `list` follows config order. `search` ranks case-insensitive substring matches on names, tags, packages, technologies, descriptions, languages, paths, short README excerpts and other metadata. Results explain matches and prioritize exact repository names.
+- Combine `--category`, `--tag`, `--language`, `--dependency` (including dev packages), `--technology` and `--has` on `list`, `search` or `grep`. All filters must match. Use `--has` with `agents-md`, `claude-md`, `readme`, `skills`, `ci` or a relative indexed file path. Add optional labels such as `"tags": ["oss", "cli"]` to any repo entry.
+- `context <repository>` accepts a workspace path, `provider/owner/name` or a unique short name. Inspect technology evidence, script names, instructions, last commit and link status at indexing time.
+- `grep` needs ripgrep (`rg`) on PATH. It searches live files in configured ghq checkouts for a literal string, skips hidden files and directories such as `node_modules`, `dist` and `vendor`, and does not follow symlinks. Review matched lines before sharing.
+- All catalog commands support `--config <file-or-directory>` and `--json`. List and search return arrays, grep returns `hits` and `missing`, and index reports counts and warnings.
+
+### Refresh and privacy
+
+Init creates an empty catalog if absent. Sync, apply and clone refresh it during link synchronization. Run `gsec index` or pass `--refresh` to list, search or grep after changing checkouts. Refresh compares config, HEAD, link state, file sizes and timestamps to reuse unchanged entries. Without a catalog or after config changes, queries build an in-memory view. Use `gsec index --rebuild` to replace a corrupt catalog.
+
+Discovery covers Node dependency and script names, common Go, Rust and Python dependencies, and technology hints from config files. Child package discovery supports literal paths and single-star segments like `apps/*` in package.json workspaces and pnpm-workspace.yaml. Complex patterns such as `**` are unsupported. Metadata files over 1 MiB are not parsed.
+
+Keep `.ghq-sector/index.json` local and out of version control. It excludes source bodies, script commands, dependency URLs and environment files. Private names, descriptions and short README excerpts can appear in it. Keep sensitive information out of descriptions and tags. Catalog commands do not execute project scripts or hooks.
+
 ## Commands
 
 ### `gsec init`
@@ -156,7 +187,7 @@ gsec context
 gsec context --json --config ./ghq-sector.config.json
 ```
 
-Print the generated portion of `AGENTS.md` without cloning, writing files, or running hooks. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, and `instructions`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
+Without a repository argument, print the generated portion of `AGENTS.md` without cloning, writing files, or running hooks. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, and `instructions`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
 
 ### `gsec sync`
 

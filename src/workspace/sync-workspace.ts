@@ -1,5 +1,6 @@
 import { access, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { indexPath, refreshUnderLease } from "../catalog/store.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import { runHooks } from "../hooks/run-hooks.js";
 import { warn } from "../shared/logger.js";
@@ -70,6 +71,7 @@ export function assertWorkspaceLinkLayout(
     [
       ...links,
       ...[
+        "index.json",
         "repo-links-manifest.json",
         "agent-skills-manifest.json",
         "agent-skills-report.json",
@@ -114,6 +116,7 @@ export async function prepareWorkspaceSync(config: GhqWsConfig) {
     ".ghq-sector",
     "repo-links-manifest.json",
   );
+  await assertMetadataFile(workspaceRoot, indexPath(workspaceRoot));
   await assertMetadataFile(workspaceRoot, manifestPath);
   const previous = await readLinkManifest(manifestPath);
   for (const category of config.categories)
@@ -229,6 +232,15 @@ async function syncWorkspaceWithLease(
     workspaceRoot,
     linkedCount: linked.length,
   });
+
+  try {
+    await refreshUnderLease(config);
+  } catch (error) {
+    warn(
+      "Catalog refresh failed: " +
+        (error instanceof Error ? error.message : String(error)),
+    );
+  }
 
   return {
     workspaceRoot,

@@ -8,6 +8,7 @@ export const repoSchema = v.object({
   name: v.string(),
   category: v.string(),
   description: v.optional(v.string()),
+  tags: v.optional(v.array(v.pipe(v.string(), v.trim(), v.nonEmpty()))),
 });
 
 export const globalHooksSchema = v.object({

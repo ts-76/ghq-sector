@@ -1,5 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { indexPath, refreshCatalog } from "../catalog/store.js";
+import { statIfPresent } from "../workspace/safe-links.js";
 import { normalizePortableConfig } from "../config/machine-paths.js";
 import { type ConfigFormat, serializeConfig } from "../config/serialize.js";
 import { createConfigTemplate } from "../config/template.js";
@@ -72,6 +74,8 @@ export async function runInit(options: InitOptions) {
     workspaceRoot,
   });
 
+  if (!(await statIfPresent(indexPath(workspaceRoot))))
+    await refreshCatalog(runtimeConfig);
   info(`created config: ${configPath}`);
   info(`prepared workspace root: ${workspaceRoot}`);
   if (config.defaults?.owner) {
