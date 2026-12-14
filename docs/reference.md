@@ -148,7 +148,7 @@ Keep `.ghq-sector/index.json` local and out of version control. It excludes sour
 
 ### `gsec init`
 
-Create a config file, prepare the workspace root, create category directories, and optionally open the editor immediately.
+Create a config file and workspace directories. Existing JSON or YAML configs stop initialization even with `--yes`. Use `gsec discover --json` for new candidates or `gsec edit` to open the editor.
 
 ```bash
 gsec init
@@ -173,7 +173,7 @@ Without a repository argument, print the repository map on demand without clonin
 ### `gsec task`
 
 ```sh
-gsec task create feature-auth
+gsec task create feature-auth --work frontend,backend --reference design-system
 gsec task list
 gsec task status feature-auth --json
 gsec context --task feature-auth --usage work
@@ -183,11 +183,47 @@ gsec grep deliveryDate --task feature-auth
 
 Run from the config directory. Task names start with an ASCII letter or digit and contain up to 64 letters, digits, hyphens or underscores. Pass `--config <path>` or `--json` as needed.
 
+With `--work`, include only the listed work entries and optional `--reference` entries. Use comma-separated names, `category/name` or `provider/owner/name`. This leaves the config untouched. Unassigned entries can be selected. Ambiguous names, duplicates, promoting a reference to work, and reference-only selection are rejected. Omit both flags to use all configured roles as before.
+
 - Mark at least one local repository as `work`. Each gets a new `task/<name>` branch from its current HEAD in a separate worktree. Uncommitted changes stay in the original checkout.
-- A `reference` entry links to the existing checkout. Writes through it affect the original. Repositories without usage are omitted. Clone selected repositories first.
+- A `reference` entry links to the existing checkout. Writes through it affect the original. Clone selected repositories first.
 - Start the agent at the printed path, `<workspaceRoot>/.ghq-sector/tasks/<name>/`. This contains live edits. Never clear it as a cache.
-- Pass `--task <name>` to `context`, `index`, `list`, `search` and `grep`. Omitting the flag queries normal checkouts. Each task has a separate index. Grep reads live edits. Use `--refresh` or `index` to refresh metadata.
+- Inside a new task root or its worktrees, `gsec context`, `index`, `list`, `search`, `grep` and `gsec task status` infer the task. Conflicting task names fail. Shared reference links lead outside the task. Run queries from the task root.
+- For older tasks or from the original config directory, run catalog commands there with `--task feature-auth`. Use `--config` if the config moved. Each task has a separate index. Grep reads live edits.
 - `task status` reports branches, HEADs and dirty state. Queries stop on scope changes, replaced links or branch drift. Creation skips config hooks and resources.
+
+#### Authoritative sources and reference reasons
+
+Optionally set `sourceOfTruthFor` and `referenceReason` per repository in the config or editor. Here is one entry in `repos`.
+
+```json
+{
+  "provider": "github.com",
+  "owner": "example",
+  "category": "apps",
+  "name": "contracts",
+  "usage": "reference",
+  "sourceOfTruthFor": "Production receipts",
+  "referenceReason": "Use the receipt contract for API and Web"
+}
+```
+
+Read these fields with `gsec context`. They do not grant permissions or select repositories. Set `usage` separately.
+
+#### Checking scope
+
+Omit the name inside a task. Supply it from the config directory.
+
+```sh
+gsec task check
+gsec task check --expect frontend,backend --json
+gsec task check feature-auth --config ./ghq-sector.config.json
+```
+
+- Explicit `--work` entries must all change. Without selection no work entry is required to change by default. Override with `--expect` to require exactly the named work repositories and flag changes in other task worktrees.
+- Changes are relative to each worktree’s creation HEAD, including committed differences, staged changes and non-ignored untracked files. References and original checkouts are compared to their initial Git state. Pre-existing edits are allowed. Creation and checking read dirty and untracked file contents to compute a digest stored in task metadata.
+- Duplicate authoritative topics in scope (case-insensitive), unresolved conflicts, branch or link mismatches and missing snapshots cause a nonzero exit. Success exits zero. Use `task status` for tasks created before snapshots were supported.
+- Other writers can trigger a finding. Reverted edits, repositories outside the task and changes invisible to Git are outside the check. Inspect listed files, review diffs and run repository tests separately. This command does not execute test scripts or verify implementation correctness.
 
 #### Removing a task
 
@@ -255,6 +291,26 @@ Options:
 - `--owner <name>`: override the owner for shorthand repo names
 - `--provider <name>`: override the provider for shorthand repo names
 - `--yes`: skip owner selection and use the active/default account when possible
+
+### Configure with an AI agent
+
+```sh
+gsec discover --json
+gsec context --json
+gsec doctor --freshness --json
+gsec update --dry-run --json
+gsec task list --stale --days 30 --json
+gsec task prune --dry-run --days 30 --json
+```
+
+Ask the agent to propose a minimal diff for the current goal. Keep existing entries, avoid copying generated metadata and confirm uncertain roles or authoritative sources.
+
+- `discover` works before initialization. It inspects local Git checkouts at `provider/owner/name` below the ghq root or `--ghq-root <path>`. It skips hidden directories and symlinked paths. Add selected `suggestions[].repo` objects to `repos` after checking the category hint in `reason` and destination collisions in `conflict`. Discovery never edits config or assigns roles.
+- `doctor --freshness` reports upstream differences, dirty state, catalog freshness, duplicate authority topics, older tasks, archives and suggested actions. Run plain doctor separately for environment checks. Local `current` means equal to the cached upstream. FETCH_HEAD age only approximates fetch activity. Use `--days` to change the default 30-day threshold or zero to include all tasks.
+- `update` previews by default. Add `--fetch` to `doctor --freshness` or `update --dry-run` to contact origin and refresh eligible tracking refs. Check each result's `fetched` field.
+- `gsec update --repo frontend --ff-only` fetches and advances only a clean, verified origin default branch tracking its namesake. Omitting `--repo` includes all configured clones, including shared references. Dirty, diverged, non-default and busy checkouts are skipped. Stop concurrent writes. Updates are per repository with no cross-repository rollback. Refresh metadata with `gsec index`.
+- `task list --stale` uses task manifest, worktree directory, HEAD reflog and Git-visible edit timestamps. `task prune --dry-run` only reports candidates, blockers and retained archives. Merged means the source HEAD contains the task HEAD. Use individual `task remove` commands for removal.
+- Tasks retain their creation order and selection when the config is reordered or unrelated entries are added. Restore moved or missing entries or supply the original configuration via `--config`.
 
 ### `gsec doctor`
 

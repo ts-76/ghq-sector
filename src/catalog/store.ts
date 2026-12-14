@@ -112,6 +112,19 @@ async function build(config: GhqWsConfig, previous: Catalog | null) {
   return { catalog, unchanged, updated: repositories.length - unchanged };
 }
 
+export async function catalogFreshness(config: GhqWsConfig) {
+  const previous = await readIndex(config.workspaceRoot);
+  if (!previous) return { state: "missing", updated: config.repos.length };
+  const { updated } = await build(config, previous);
+  return {
+    state:
+      updated || previous.configHash !== configHash(config)
+        ? "stale"
+        : "current",
+    updated,
+  };
+}
+
 export async function loadCatalog(config: GhqWsConfig) {
   const cached = await readIndex(config.workspaceRoot);
   if (

@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 <a href="https://flatt.tech/oss/gmo/trampoline" target="_blank" rel="noopener noreferrer"><img src="https://flatt.tech/assets/images/badges/gmo-oss.svg" height="24px"/></a>
 
-**Group projects by category and search across independent Git repositories.**
+**Build a virtual monorepo for each AI coding task from independent Git repositories.**
 
 [日本語](./docs/README.ja.md) · [Quick start](#quick-start) · [Reference](./docs/reference.md)
 
@@ -11,36 +11,45 @@ https://github.com/user-attachments/assets/dd9949c4-c7e6-4b64-a12d-87dc1b51df6d
 
 ## Quick start
 
-With Node.js 20.19.0 or later and [ghq](https://github.com/x-motemen/ghq) installed, run this in an empty directory. You can also [install with Nix](./docs/reference.md#install-with-nix).
+For an order history change, edit the web app and API together while consulting the contract. ghq-sector puts a Git worktree for each edit target and a link to the contract in one folder. Each repository keeps its own history, tests and pull requests.
+
+Use Node.js 20.19.0 or later, Git and [ghq](https://github.com/x-motemen/ghq). These examples require a version that lists `discover` in `npx ghq-sector --help`. On 1.8.0, start with a [config file](./docs/reference.md#set-up-with-a-config-file) or the editor.
+
+### 1. Set up with your agent
+
+Run this once in an empty config directory. If you already have a config, start with the prompt in that directory.
 
 ```bash
-npx ghq-sector init
+npx ghq-sector init --yes --workspace-root "$PWD/workspace"
 ```
 
-1. Enter `y` to open the editor. On first use, confirm the download of the optional `ghq-sector-ui` package.
-2. Add repositories for your apps, shared libraries, or experiments and choose their categories.
-3. Check the links in the preview, then select **Apply** to create the workspace.
+Give your agent this prompt, substituting your repository names.
 
-Editing through a workspace link changes the original checkout. Branches, commits, and pull requests stay separate.
+> I want to change order history. Edit web and api. The authoritative order specification lives in contracts. Run `npx ghq-sector discover --json` and propose a minimal diff to `ghq-sector.config.json`, preserving existing settings. Set `usage` to `work` for the edit targets and `reference` for contracts. Set its `sourceOfTruthFor` to “orders”. Ask about ambiguous matches.
 
-[Set up with a config file](./docs/reference.md#set-up-with-a-config-file) · [Windows symlinks](./docs/reference.md#windows-note)
+After reviewing and saving the config, ask your agent to verify it.
 
-## Repository search
+> Run `npx ghq-sector context --json` and `npx ghq-sector doctor --freshness --json` to check the selection, roles and checkouts. Review hooks and copy destinations. If everything looks right, run `npx ghq-sector sync`.
 
-Where did you build that search box? Run this from the config directory with ripgrep (`rg`) installed.
+### 2. Create a task workspace
 
 ```bash
-npx ghq-sector grep SearchBox
+npx ghq-sector task create orders --work web,api --reference contracts
 ```
 
-This finds the component in your UI library and shows where other apps use it.
+Start your agent in the printed task directory. Each worktree starts on a new branch at the original HEAD without uncommitted changes. **References are writable shared links.** Links in the regular workspace also point to original checkouts.
 
-To [find repositories by metadata](./docs/reference.md#repository-search), try `npx ghq-sector search hono`. It matches names, dependencies, and other catalog entries.
+> Read `npx ghq-sector context` and each repository’s instructions. Show the order timestamp in order history. Leave contracts untouched. Run each affected repository’s tests and `npx ghq-sector task check`, then summarize the changes.
 
-## Work with AI agents
+`task check` detects missed edits and changes to references. Use repository tests and review to verify behavior.
 
-The generated `AGENTS.md` points to the config and explains how to work across checkouts. Run `gsec context` (or `npx ghq-sector context`) from the config directory for repository roles and instruction files. Start your agent there and try this prompt.
+## Maintenance and search
 
-> Find how the shop uses SearchBox and outline how to add it to the notes app.
+- **Add repositories** — Run `npx ghq-sector discover --json` again in the config directory for unconfigured candidates.
+- **Preview updates** — `npx ghq-sector update --dry-run` uses local Git refs. Add `--fetch` to refresh them from the remote.
+- **Search** — With ripgrep installed, `npx ghq-sector grep SearchBox` finds text occurrences. Use `npx ghq-sector search hono` to find repositories by metadata such as dependencies.
+- **Use the editor** — Run `npx ghq-sector init` for a new setup or `npx ghq-sector edit` for an existing config. Confirm the optional UI download on first use.
+
+[Install with Nix](./docs/reference.md#install-with-nix) · [Windows symlinks](./docs/reference.md#windows-note)
 
 [Commands](./docs/reference.md#commands) · [Configuration](./docs/reference.md#config-file) · [Skills](./docs/reference.md#included-skills) · [Issues](https://github.com/ts-76/ghq-sector/issues) · [MIT license](./LICENSE)

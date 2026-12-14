@@ -10,6 +10,8 @@ export const repoSchema = v.object({
   name: v.string(),
   category: v.string(),
   description: v.optional(v.string()),
+  referenceReason: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty())),
+  sourceOfTruthFor: v.optional(v.pipe(v.string(), v.trim(), v.nonEmpty())),
   usage: v.optional(v.picklist(repositoryUsages)),
   tags: v.optional(v.array(v.pipe(v.string(), v.trim(), v.nonEmpty()))),
 });

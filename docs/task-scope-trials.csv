@@ -1,0 +1,10 @@
+trial,mode,region,task_create_ms,context_bytes,shell_calls,context_from_task,status_from_task,correct_outputs,outside_changes
+1,baseline,north,465,1701,5,0,0,20,0
+2,manual,north,167,899,4,0,0,20,0
+3,candidate,north,162,903,4,1,1,20,0
+4,baseline,south,425,1701,4,0,0,20,0
+5,manual,south,155,897,4,0,0,20,0
+6,candidate,south,148,901,4,1,1,20,0
+7,baseline,west,414,1701,5,0,0,20,0
+8,manual,west,148,898,4,0,0,20,0
+9,candidate,west,153,902,4,1,1,20,0

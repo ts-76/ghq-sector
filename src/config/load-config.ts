@@ -6,7 +6,7 @@ import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "./schema.js";
 import { parseConfig } from "./validate-config.js";
 
-const CONFIG_CANDIDATES = [
+export const CONFIG_CANDIDATES = [
   `${DEFAULT_CONFIG_BASENAME}.json`,
   `${DEFAULT_CONFIG_BASENAME}.yaml`,
   `${DEFAULT_CONFIG_BASENAME}.yml`,
