@@ -1,6 +1,6 @@
 {
   "name": "ghq-sector",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Build a virtual monorepo for AI coding agents from ghq checkouts, with a generated AGENTS.md and independent Git histories.",
   "license": "MIT",
   "author": "ts-76",

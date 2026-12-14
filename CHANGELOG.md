@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/ts-76/ghq-sector/compare/v1.9.0...v1.10.0) (2026-12-14)
+
+
+### Features
+
+* show live checkout availability and rank focused context queries ([#93](https://github.com/ts-76/ghq-sector/issues/93)) ([e0dbffd](https://github.com/ts-76/ghq-sector/commit/e0dbffda71c389c1f59baf5da57a0e6741b789fe))
+
 ## [1.9.0](https://github.com/ts-76/ghq-sector/compare/v1.8.0...v1.9.0) (2026-12-14)
 
 
