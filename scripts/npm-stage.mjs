@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFile,
+  copyFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -89,13 +90,16 @@ async function readArtifact(tarball, sourceSha, version) {
   }
   for (const file of [
     "package/dist/cli/main.mjs",
-    "package/dist/ui-dist/index.html",
+    "package/dist/cli/ui.json",
     "package/LICENSE",
   ])
     assert.ok(files.includes(file));
-  assert.ok(
-    files.some((file) => file.startsWith("package/dist/ui-dist/assets/")),
+  assert.ok(!files.some((file) => file.startsWith("package/dist/ui-dist/")));
+  const ui = JSON.parse(
+    execFileSync("tar", ["-xOzf", "-", "package/dist/cli/ui.json"], tarOptions),
   );
+  assert.equal(ui.version, version);
+  assert.match(ui.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
   return {
     bytes,
     manifest,
@@ -103,6 +107,7 @@ async function readArtifact(tarball, sourceSha, version) {
       name: manifest.name,
       version,
       sourceSha,
+      uiIntegrity: ui.integrity,
       sha256: createHash("sha256").update(bytes).digest("hex"),
       integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
     },
@@ -189,6 +194,13 @@ async function main(mode) {
       { env: publisherEnvironment(process.env), stdio: "pipe" },
     );
     const { inspected } = await readArtifact(tarball, sha, version);
+    const uiName = `ghq-sector-ui-${version}.tgz`;
+    await copyFile(join("dist", uiName), join(artifactRoot, uiName));
+    const uiBytes = await readFile(join(artifactRoot, uiName));
+    assert.equal(
+      "sha512-" + createHash("sha512").update(uiBytes).digest("base64"),
+      inspected.uiIntegrity,
+    );
     const evidence = {
       ...inspected,
       runId: process.env.GITHUB_RUN_ID,
@@ -231,6 +243,14 @@ async function main(mode) {
     token,
   );
   requireEnvironmentReview(environment, rules);
+  const ui = await getJson(`${registry}ghq-sector-ui/${version}`);
+  assert.equal(ui.name, "ghq-sector-ui");
+  assert.equal(ui.version, version);
+  assert.equal(
+    ui.dist.integrity,
+    inspected.uiIntegrity,
+    "Publish the matching UI archive before staging the CLI",
+  );
   const metadata = await getJson(`${registry}ghq-sector`);
   assert.ok(
     !metadata.versions?.[version],

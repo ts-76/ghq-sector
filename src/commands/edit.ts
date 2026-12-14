@@ -14,7 +14,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ensureEditorUi } from "./editor-ui.js";
 import { buildJsonSchema } from "../config/build-json-schema.js";
 import { loadConfig } from "../config/load-config.js";
 import {
@@ -39,9 +39,6 @@ interface EditServer {
   stop(closeActiveConnections?: boolean): void;
 }
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const packageRoot = path.resolve(__dirname, "../..");
-const uiRoot = path.join(packageRoot, "ui");
 const mimeTypes = new Map<string, string>([
   [".html", "text/html; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
@@ -55,15 +52,6 @@ const mimeTypes = new Map<string, string>([
   [".woff", "font/woff"],
   [".woff2", "font/woff2"],
 ]);
-
-function resolveUiDistRoot() {
-  const compiledRoot = path.dirname(process.execPath);
-  return [
-    path.join(compiledRoot, "ui-dist"),
-    path.join(packageRoot, "dist", "ui-dist"),
-    path.join(uiRoot, "dist"),
-  ];
-}
 
 export interface EditOptions {
   config?: string;
@@ -80,7 +68,8 @@ export async function runEdit(options: EditOptions) {
       ? path.resolve(process.cwd(), options.config)
       : process.cwd(),
   );
-  const uiDistRoot = await ensureUiBuild();
+  const uiDistRoot = await ensureEditorUi();
+  if (!uiDistRoot) return;
 
   const port = options.port ?? 4173;
   const server = await createEditServer({
@@ -680,64 +669,6 @@ async function fileExists(filePath: string) {
     if (isNodeErrorCode(error, "ENOENT")) return false;
     throw error;
   }
-}
-
-async function ensureUiBuild() {
-  for (const uiDistRoot of resolveUiDistRoot()) {
-    if (await fileExists(path.join(uiDistRoot, "index.html"))) {
-      return uiDistRoot;
-    }
-  }
-
-  if (await canRunCommand("bun")) {
-    info("ui build not found, building ui/...");
-    await runCommand("bun", ["run", "build"], uiRoot);
-
-    for (const uiDistRoot of resolveUiDistRoot()) {
-      if (await fileExists(path.join(uiDistRoot, "index.html"))) {
-        return uiDistRoot;
-      }
-    }
-  }
-
-  throw new Error(
-    "ui build not found. run `bun run build` in ./ui before using `gsec edit`, or install Bun so the UI can be built automatically.",
-  );
-}
-
-async function canRunCommand(command: string) {
-  return new Promise<boolean>((resolve) => {
-    const child = spawn(command, ["--version"], {
-      stdio: "ignore",
-      env: process.env,
-    });
-
-    child.on("error", () => resolve(false));
-    child.on("exit", (code) => resolve(code === 0));
-  });
-}
-
-async function runCommand(command: string, args: string[], cwd: string) {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd,
-      stdio: "inherit",
-      env: process.env,
-    });
-
-    child.on("exit", (code) => {
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      reject(
-        new Error(
-          `${command} ${args.join(" ")} failed with exit code ${code ?? "unknown"}`,
-        ),
-      );
-    });
-    child.on("error", reject);
-  });
 }
 
 function openBrowser(url: string) {

@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,15 +43,45 @@ try {
   const files = new Set(listed.stdout.trim().split("\n"));
   for (const name of ["gsec", "ghq-sector"])
     assert.equal(manifest.bin[name], "dist/cli/main.mjs");
-  for (const file of [
-    "dist/cli/main.mjs",
-    "dist/ui-dist/index.html",
-    "LICENSE",
-  ])
+  for (const file of ["dist/cli/main.mjs", "dist/cli/ui.json", "LICENSE"])
     assert.ok(files.has(`package/${file}`), `Package is missing ${file}`);
-  assert.ok(
-    [...files].some((file) => file.startsWith("package/dist/ui-dist/assets/")),
-    "Missing built UI assets",
+  for (const file of files) {
+    if (file.startsWith("package/dist/"))
+      assert.match(file, /^package\/dist\/cli\/(main\.mjs|ui\.json)$/);
+  }
+  const extract = (archive, file) =>
+    execFileSync("tar", ["-xOzf", archive, "package/" + file]);
+  const ui = JSON.parse(extract(tarball, "dist/cli/ui.json"));
+  assert.equal(ui.version, manifest.version);
+  const archive = `dist/ghq-sector-ui-${manifest.version}.tgz`;
+  const bytes = await readFile(archive);
+  assert.equal(bytes.length, ui.size);
+  assert.equal(
+    "sha512-" + createHash("sha512").update(bytes).digest("base64"),
+    ui.integrity,
+  );
+  const uiPackage = JSON.parse(extract(archive, "package.json"));
+  assert.equal(uiPackage.name, "ghq-sector-ui");
+  assert.equal(uiPackage.version, manifest.version);
+  assert.ok(ui.files["index.html"]);
+  assert.ok(Object.keys(ui.files).some((file) => file.endsWith(".js")));
+  assert.deepEqual(
+    execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
+      .trim()
+      .split("\n")
+      .sort(),
+    ["package.json", "LICENSE", ...Object.keys(ui.files)]
+      .map((file) => "package/" + file)
+      .sort(),
+  );
+  for (const [file, hash] of Object.entries(ui.files)) {
+    assert.equal(
+      createHash("sha256").update(extract(archive, file)).digest("hex"),
+      hash,
+    );
+  }
+  console.log(
+    `CLI: ${(await readFile(tarball)).length} bytes, optional UI: ${bytes.length} bytes`,
   );
   if (process.argv.includes("--consumer")) {
     const cwd = join(temp, "consumer");

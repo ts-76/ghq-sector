@@ -43,7 +43,7 @@ nix profile add github:ts-76/ghq-sector
 
 上から順に、ヘルプの表示、一時的なシェルの起動、プロファイルへのインストールです。シェル内やインストール後は `gsec` と `ghq-sector` のどちらでも実行できます。
 
-Flake は npm 公開版のバージョンを固定し、ローカルエディタと Node.js、ghq、Git、ripgrep、GitHub CLI をまとめて提供します。GitHub アカウントを使う機能には `gh auth login` が必要です。別の Flake からは `packages.${system}.default` を参照できます。
+Flake は npm 公開版のバージョンを固定し、tar、gzip、Node.js、ghq、Git、ripgrep、GitHub CLI をまとめて提供します。GitHub アカウントを使う機能には `gh auth login` が必要です。別の Flake からは `packages.${system}.default` を参照できます。
 
 ## Windows での注意
 
@@ -91,7 +91,7 @@ cd ~/workspace/orders
 
 ### 画面から設定する
 
-空のディレクトリで `npx ghq-sector init` を実行し、エディタを開くと、リポジトリの追加、プレビュー、適用ができます。再度開くには `npx ghq-sector edit` を使います。
+空のディレクトリで `npx ghq-sector init` を実行し、エディタを開くと、リポジトリの追加、プレビュー、適用ができます。初回は設定UIのダウンロードを確認されます。再度開くには `npx ghq-sector edit` を使います。
 
 ![設定エディタの操作例](../ghq-sector.gif)
 
@@ -262,6 +262,10 @@ gsec doctor
 - 既存 repository に対する symlink と source path の健全性
 
 ### `gsec edit`
+
+設定UIは任意で導入できます。`init` から開く場合も含め、初回の確認で `y` を入力すると、CLIと同じバージョンの `ghq-sector-ui` を registry.npmjs.org から取得します。CLIはハッシュを確認してから `tar` で展開し、パッケージのスクリプトは実行しません。Enter で見送っても、作成した設定は残ります。
+
+保存先は `$XDG_CACHE_HOME/ghq-sector/ui/<version>`（既定は `~/.cache/ghq-sector/ui/<version>`）です。次回からは保存したファイルを検証し、オフラインでも起動できます。非対話環境ではダウンロードしないため、先に対話端末で `gsec edit` を実行してください。
 
 ローカルの config editor UI を起動します。エディタは [visual-json](https://github.com/vercel-labs/visual-json) を使って構築されています。
 
