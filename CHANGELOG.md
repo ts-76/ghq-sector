@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.1](https://github.com/ts-76/ghq-sector/compare/v1.7.0...v1.7.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* package the shared CLI entry only once ([#79](https://github.com/ts-76/ghq-sector/issues/79)) ([e13a8b3](https://github.com/ts-76/ghq-sector/commit/e13a8b390b4635a7e3b6d9db8998f05e2ba1169d))
+
+
+### Performance Improvements
+
+* bundle the CLI, parallelize repository scans and simplify agent context ([#81](https://github.com/ts-76/ghq-sector/issues/81)) ([e692725](https://github.com/ts-76/ghq-sector/commit/e69272551c8a0544fa8858f78576bb82a1870825))
+
 ## [1.7.0](https://www.npmjs.com/package/ghq-sector/v/1.7.0) (2026-12-14)
 
 
