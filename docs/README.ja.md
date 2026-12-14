@@ -8,7 +8,7 @@
 
 [English](../README.md) | 日本語 · [クイックスタート](#クイックスタート)
 
-https://github.com/user-attachments/assets/a118610b-70f3-455a-b7ee-23bab17de0b0
+https://github.com/user-attachments/assets/dd9949c4-c7e6-4b64-a12d-87dc1b51df6d
 
 AI エージェントにも、作業に必要なリポジトリをまとめて渡せます。たとえば注文 API、Web アプリ、仕様書をひとつの作業場所にリンクし、それぞれの役割と指示書の場所をルートの `AGENTS.md` に自動でまとめます。
 

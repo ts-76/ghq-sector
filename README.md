@@ -9,7 +9,7 @@ Where did you build that search box? [Search across your projects](#repository-s
 
 English | [日本語](./docs/README.ja.md) · [Quick start](#quick-start)
 
-https://github.com/user-attachments/assets/a118610b-70f3-455a-b7ee-23bab17de0b0
+https://github.com/user-attachments/assets/dd9949c4-c7e6-4b64-a12d-87dc1b51df6d
 
 For AI coding agents, ghq-sector also builds a virtual monorepo. Link the order API, web app, and docs into one workspace. The generated root `AGENTS.md` tells the agent what each repository owns and where to find its instructions.
 
