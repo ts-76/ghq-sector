@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/ts-76/ghq-sector/compare/v1.7.1...v1.8.0) (2026-12-14)
+
+
+### Features
+
+* scope agent queries by repository role and manage task worktrees ([#87](https://github.com/ts-76/ghq-sector/issues/87)) ([622b635](https://github.com/ts-76/ghq-sector/commit/622b635f3306ef44aac0f669f849413ec298e8de))
+
 ## [1.7.1](https://github.com/ts-76/ghq-sector/compare/v1.7.0...v1.7.1) (2026-12-14)
 
 
