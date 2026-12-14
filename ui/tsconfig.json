@@ -14,5 +14,12 @@
       "@internal/ui": ["./src/visual-json-internal.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
+  "contentMappers": [
+    {
+      "package": "@sveltejs/ts-content-mapper",
+      "include": ["src/**/*"],
+      "extensions": [".svelte"]
+    }
+  ]
 }

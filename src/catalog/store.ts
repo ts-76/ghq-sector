@@ -20,6 +20,7 @@ import {
   statIfPresent,
   withWorkspaceSyncLease,
 } from "../workspace/safe-links.js";
+import { mapRepositories } from "./map-repositories.js";
 import { hash, inspectRepository } from "./metadata.js";
 import { catalogSchema, type Catalog, type Repository } from "./model.js";
 
@@ -96,14 +97,13 @@ async function inspect(
 
 async function build(config: GhqWsConfig, previous: Catalog | null) {
   const entries = new Map(previous?.repositories.map((r) => [r.path, r]));
-  const repositories: Repository[] = [];
   let unchanged = 0;
-  for (const repo of config.repos) {
+  const repositories = await mapRepositories(config.repos, async (repo) => {
     const prior = entries.get(path.posix.join(repo.category, repo.name));
     const entry = await inspect(config, repo, prior);
     if (entry === prior) unchanged++;
-    repositories.push(entry);
-  }
+    return entry;
+  });
   const catalog: Catalog = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),

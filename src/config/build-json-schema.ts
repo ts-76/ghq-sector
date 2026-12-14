@@ -92,8 +92,7 @@ export function buildJsonSchema(): JsonSchema {
             },
             description: {
               type: "string",
-              description:
-                "Optional short repository summary used first in generated AGENTS.md directory listings.",
+              description: "Optional repository summary shown by gsec context.",
             },
           },
         },

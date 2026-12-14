@@ -10,6 +10,7 @@ import {
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import { mapRepositories } from "../src/catalog/map-repositories.js";
 import { grepRepositories } from "../src/catalog/grep.js";
 import { matches, rank, selectRepository } from "../src/catalog/query.js";
 import {
@@ -279,3 +280,60 @@ it.skipIf(spawnSync("rg", ["--version"]).status !== 0)(
     expect((await grepRepositories(selected, "no-result")).hits).toEqual([]);
   },
 );
+
+it.skipIf(spawnSync("rg", ["--version"]).status !== 0)(
+  "preserves config order across batches of matching, missing and empty repositories",
+  async () => {
+    const { config } = await fixture();
+    const names = ["z", "none", "a", "missing", "b", "absent", "c"];
+    config.repos = names.map((name) => ({ ...config.repos[0], name }));
+    for (const repo of config.repos) {
+      if (["missing", "absent"].includes(repo.name)) continue;
+      const root = getRepoSourcePath(config.ghqRoot, repo);
+      await mkdir(root, { recursive: true });
+      await writeFile(
+        path.join(root, "file"),
+        repo.name === "none" ? "unrelated" : "target",
+      );
+    }
+    const { hits, missing } = await grepRepositories(config, "target");
+    expect(hits.map((h) => h.repository)).toEqual([
+      "projects/z",
+      "projects/a",
+      "projects/b",
+      "projects/c",
+    ]);
+    expect(missing).toEqual(["projects/missing", "projects/absent"]);
+    const { catalog } = await refreshCatalog(config);
+    expect(catalog.repositories.map((r) => r.name)).toEqual(names);
+    expect((await refreshCatalog(config)).unchanged).toBe(names.length);
+  },
+);
+
+it("rejects aliases in pnpm workspaces", async () => {
+  const { config, put } = await fixture();
+  await put("pnpm-workspace.yaml", "patterns: &p ['apps/*']\npackages: *p\n");
+  expect((await loadCatalog(config)).repositories[0].warnings).toContain(
+    "Invalid pnpm-workspace.yaml",
+  );
+});
+
+it("limits concurrent inspections and drains the current batch before rejecting", async () => {
+  const { repos } = createConfig(await makeTempRoot());
+  const started: string[] = [];
+  const finished: string[] = [];
+  const work = mapRepositories(
+    Array.from({ length: 6 }, (_, i) => ({ ...repos[0], name: String(i) })),
+    async (repo) => {
+      started.push(repo.name);
+      if (repo.name === "1") throw new Error("inspection failed");
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      finished.push(repo.name);
+      return repo.name;
+    },
+  );
+  expect(started).toEqual(["0", "1", "2", "3"]);
+  await expect(work).rejects.toThrow("inspection failed");
+  expect(finished).toEqual(["0", "2", "3"]);
+  expect(started).toHaveLength(4);
+});

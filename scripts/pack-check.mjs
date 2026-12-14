@@ -41,6 +41,8 @@ try {
   const expected = JSON.parse(await readFile("package.json", "utf8"));
   assert.equal(manifest.name, expected.name);
   assert.equal(manifest.version, expected.version);
+  assert.deepEqual(manifest.dependencies ?? {}, {});
+  assert.deepEqual(manifest.optionalDependencies ?? {}, {});
   for (const name of ["gsec", "ghq-sector"])
     assert.equal(manifest.bin[name], "dist/cli/main.mjs");
   for (const file of ["dist/cli/main.mjs", "dist/cli/ui.json", "LICENSE"])
@@ -97,7 +99,7 @@ try {
         "--ignore-scripts",
         "--no-audit",
         "--no-fund",
-        "--registry=https://registry.npmjs.org",
+        "--offline",
         `--userconfig=${userconfig}`,
         `--globalconfig=${globalconfig}`,
       ],

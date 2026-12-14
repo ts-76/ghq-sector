@@ -41,21 +41,18 @@ export async function buildAgentContext(config: GhqWsConfig) {
   };
 }
 
-// Keep repository metadata on one line and inside the managed code fence.
+// Keep repository metadata on one line and inside the context map.
 function display(value: string) {
   return value
-    .replace(/\s+/g, " ")
+    .replace(/[\r\n]+/g, " ")
     .replaceAll("<!--", "&lt;!--")
     .replaceAll("`", "&#96;");
 }
 
-export async function buildAgentsMdSection(config: GhqWsConfig) {
+export async function formatAgentContext(config: GhqWsConfig) {
   const { repos } = await buildAgentContext(config);
   const lines = [
-    START_MARKER,
     "## ghq-sector workspace",
-    "",
-    "This section is managed by ghq-sector. Keep custom instructions outside this block.",
     "",
     `- Workspace root: \`${display(config.workspaceRoot)}\``,
     `- ghq root: \`${display(config.ghqRoot)}\``,
@@ -77,13 +74,31 @@ export async function buildAgentsMdSection(config: GhqWsConfig) {
     if (repo.instructions.length)
       lines.push(`  Instructions: ${repo.instructions.join(", ")}`);
   }
-  lines.push("```", "", END_MARKER, "");
+  lines.push("```", "");
   return lines.join("\n");
 }
 
-export async function generateAgentsMd(config: GhqWsConfig) {
+export async function generateAgentsMd(
+  config: GhqWsConfig,
+  configPath?: string,
+) {
   const agentsMdPath = path.join(config.workspaceRoot, "AGENTS.md");
-  const section = await buildAgentsMdSection(config);
+  const source = configPath
+    ? path.relative(config.workspaceRoot, configPath)
+    : undefined;
+  const section = [
+    START_MARKER,
+    "## ghq-sector",
+    "",
+    "- Use `gsec context` (or `npx ghq-sector context`) in the config directory for repository roles and instruction files.",
+    ...(source
+      ? [`- Config path relative to this workspace: \`${display(source)}\`.`]
+      : []),
+    "- Edits through links change the original checkouts. Read each repository's instructions and check Git status before editing.",
+    "- Test and review changes separately in each affected repository.",
+    END_MARKER,
+    "",
+  ].join("\n");
   let existing = "";
 
   await mkdir(config.workspaceRoot, { recursive: true });

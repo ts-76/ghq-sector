@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import YAML from "yaml";
+import { load } from "js-yaml";
 import { DEFAULT_CONFIG_BASENAME } from "../shared/constants.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
 import type { GhqWsConfig } from "./schema.js";
@@ -58,7 +58,7 @@ async function loadConfigFile(
 
   try {
     const raw = await readFile(configPath, "utf8");
-    const parsed = isJson ? JSON.parse(raw) : YAML.parse(raw);
+    const parsed = isJson ? JSON.parse(raw) : load(raw, { maxAliases: 100 });
     const config = parseConfig(parsed);
     return { path: configPath, config, raw };
   } catch (error) {

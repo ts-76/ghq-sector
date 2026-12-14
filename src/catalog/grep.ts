@@ -2,21 +2,18 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { GhqWsConfig } from "../config/schema.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
+import { mapRepositories } from "./map-repositories.js";
 import { checkedSource } from "./store.js";
 
 const run = promisify(execFile);
 type Hit = { repository: string; file: string; line: number; text: string };
 export async function grepRepositories(config: GhqWsConfig, term: string) {
   if (!term.trim()) throw new Error("Specify a non-empty literal");
-  const hits: Hit[] = [];
-  const missing: string[] = [];
-  for (const repo of config.repos) {
+  const results = await mapRepositories(config.repos, async (repo) => {
+    const hits: Hit[] = [];
     const repository = [repo.category, repo.name].join("/");
     const cwd = await checkedSource(config, repo);
-    if (!cwd) {
-      missing.push(repository);
-      continue;
-    }
+    if (!cwd) return { hits, missing: [repository] };
     let stdout: string;
     try {
       ({ stdout } = await run(
@@ -42,7 +39,7 @@ export async function grepRepositories(config: GhqWsConfig, term: string) {
     } catch (error) {
       if (isNodeErrorCode(error, "ENOENT"))
         throw new Error("gsec grep requires ripgrep (rg) on PATH");
-      if ((error as { code?: number }).code === 1) continue;
+      if ((error as { code?: number }).code === 1) return { hits, missing: [] };
       throw new Error(
         "ripgrep failed for " +
           repository +
@@ -65,6 +62,10 @@ export async function grepRepositories(config: GhqWsConfig, term: string) {
         text: text.trimEnd(),
       });
     }
-  }
-  return { hits, missing };
+    return { hits, missing: [] };
+  });
+  return {
+    hits: results.flatMap((r) => r.hits),
+    missing: results.flatMap((r) => r.missing),
+  };
 }

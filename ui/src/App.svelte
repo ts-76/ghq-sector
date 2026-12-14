@@ -5,15 +5,13 @@ import {
   type JsonSchema,
   type JsonValue,
 } from "@visual-json/svelte";
-import {
-  CheckCheck,
-  ChevronRight,
-  FolderGit2,
-  Plus,
-  RotateCcw,
-  Save,
-  Stethoscope,
-} from "lucide-svelte";
+import CheckCheck from "@lucide/svelte/icons/check-check";
+import ChevronRight from "@lucide/svelte/icons/chevron-right";
+import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
+import Plus from "@lucide/svelte/icons/plus";
+import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+import Save from "@lucide/svelte/icons/save";
+import Stethoscope from "@lucide/svelte/icons/stethoscope";
 import { onMount, untrack } from "svelte";
 import { withDraftChoices } from "./editor-schema.js";
 

@@ -85,7 +85,7 @@ Ordinary queries are read-only. For a current snapshot run `gsec index` or use `
 
 ### `gsec context` — Inspect a workspace before changing it
 
-Run `gsec context --json` from the config directory, or pass `--config <path>`. Use `repos[].path` relative to `workspaceRoot` and `repos[].instructions` relative to each checkout. The output describes configured paths, including missing clones. Verify links with `gsec doctor`. Without `--json` the command prints the generated Markdown block. Neither mode writes files or executes hooks.
+Run `gsec context --json` from the config directory, or pass `--config <path>`. Use `repos[].path` relative to `workspaceRoot` and `repos[].instructions` relative to each checkout. The output describes configured paths, including missing clones. Verify links with `gsec doctor`. Without `--json` the command prints the repository map in Markdown. Neither mode writes files or executes hooks.
 
 ### `gsec sync` — Regenerate workspace from config
 
@@ -169,9 +169,9 @@ gsec apply
 }
 ```
 
-### AGENTS.md repository descriptions
+### Repository descriptions in `gsec context`
 
-When `gsec sync`, `gsec apply`, or `gsec clone` updates `AGENTS.md`, ghq-sector writes a managed directory structure block. Keep handwritten instructions outside the generated block. Configured descriptions are limited to 120 characters in the map, inferred summaries to 30.
+When `gsec sync`, `gsec apply`, or `gsec clone` updates `AGENTS.md`, ghq-sector writes the config location and brief working instructions. Use `gsec context` for the repository map. Keep handwritten instructions outside the generated block. Configured descriptions are limited to 120 characters in the map, inferred summaries to 30.
 
 Description source order:
 1. `repos[].description` in the ghq-sector config
@@ -179,7 +179,7 @@ Description source order:
 3. First useful heading/list/text line from `README.md`, `README.ja.md`, or `readme.md`
 4. `No description yet` when no usable description exists
 
-If a repo shows `No description yet`, improve the source data instead of editing the managed `AGENTS.md` block directly. Prefer a concise `repos[].description` in the ghq-sector config when the workspace needs a local summary, or add a clear `package.json.description` / first README heading in the source repository when the summary belongs to the repo itself. Then run `gsec sync` or `gsec apply` again.
+If a repo shows `No description yet`, improve the source data instead of editing the managed `AGENTS.md` block directly. Prefer a concise `repos[].description` in the ghq-sector config when the workspace needs a local summary, or add a clear `package.json.description` / first README heading in the source repository when the summary belongs to the repo itself. Run `gsec context` again to see the updated map.
 
 ### Key fields
 

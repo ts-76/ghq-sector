@@ -713,7 +713,10 @@ describe("sync workflow", () => {
     expect(syncWorkspace).toHaveBeenCalledWith(resolvedConfig);
     expect(copyResources).toHaveBeenCalledWith(resolvedConfig, "/tmp/project");
     expect(generateCodeWorkspace).toHaveBeenCalledWith(resolvedConfig);
-    expect(generateAgentsMd).toHaveBeenCalledWith(resolvedConfig);
+    expect(generateAgentsMd).toHaveBeenCalledWith(
+      resolvedConfig,
+      "/tmp/project/ghq-sector.config.json",
+    );
     expect(result).toEqual({
       configPath: "/tmp/project/ghq-sector.config.json",
       workspaceRoot: resolvedConfig.workspaceRoot,

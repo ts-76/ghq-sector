@@ -10,7 +10,7 @@ import { loadConfig } from "../config/load-config.js";
 import { resolveConfigForCurrentMachine } from "../config/machine-paths.js";
 import {
   buildAgentContext,
-  buildAgentsMdSection,
+  formatAgentContext,
 } from "../workspace/generate-agents-md.js";
 
 export type Operation = "index" | "list" | "search" | "grep" | "context";
@@ -58,7 +58,7 @@ export async function runCatalog(
   }
   if (op === "context" && term === undefined) {
     if (options.json) print(await buildAgentContext(config), "");
-    else process.stdout.write(await buildAgentsMdSection(config));
+    else process.stdout.write(await formatAgentContext(config));
     return;
   }
   const { repositories } = options.refresh
