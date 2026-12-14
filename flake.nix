@@ -1,5 +1,5 @@
 {
-  description = "ghq-sector CLI and local editor from the published npm distribution";
+  description = "ghq-sector CLI and optional local editor from the published npm distribution";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
@@ -44,12 +44,12 @@
               ${lib.concatStringsSep "\n" (lib.mapAttrsToList unpack packages)}
               makeWrapper ${pkgs.nodejs_24}/bin/node "$out/bin/gsec" \
                 --add-flags "$out/lib/node_modules/ghq-sector/dist/cli/main.mjs" \
-                --suffix PATH : ${lib.makeBinPath [ pkgs.ghq pkgs.gitMinimal pkgs.ripgrep pkgs.gh ]}
+                --suffix PATH : ${lib.makeBinPath [ pkgs.ghq pkgs.gitMinimal pkgs.ripgrep pkgs.gh pkgs.gnutar pkgs.gzip ]}
               ln -s gsec "$out/bin/ghq-sector"
             '';
             doInstallCheck = true;
             installCheckPhase = ''
-              test -s "$out/lib/node_modules/ghq-sector/dist/ui-dist/index.html"
+              "$out/bin/gsec" edit --help | grep -- --no-open
               "$out/bin/gsec" --help | grep 'search'
               "$out/bin/ghq-sector" context --help | grep 'context'
               export HOME="$TMPDIR/home" GHQ_ROOT="$TMPDIR/home/ghq"

@@ -57,7 +57,9 @@ complete audit with zero findings before any submission, then retains the raw au
 
 `pack:check` uses `bun pm pack --ignore-scripts` into a temporary directory. It
 checks the actual tarball manifest/version, both CLI bin aliases, the built CLI,
-UI index/assets and LICENSE, then removes the temporary tarball. It removes npm
+and LICENSE. It verifies that UI assets are absent from the CLI and that the
+separate UI archive matches the CLI's integrity and file hashes. It then
+removes the temporary CLI tarball. It removes npm
 and OIDC credentials from the packaging subprocess environment and never calls
 a publish command. CI runs it with `--consumer` on the minimum supported Node.js
 version to install the tarball with strict engine checks and start the CLI.
@@ -69,7 +71,14 @@ version to install the tarball with strict engine checks and start the CLI.
 2. Enable the repository variable `GHQ_SECTOR_STAGING_ENABLED` for the release.
    Dispatch `release.yml` on `main` with `prepare_npm_stage=true` and the exact
    `expected_sha` and `expected_version`.
-3. Inspect the tarball and `evidence.json` from the successful `verify` job.
+3. Inspect both tarballs and `evidence.json` from the successful `verify` job.
+   The UI is a separate, owner-managed npm release. Confirm ownership of
+   `ghq-sector-ui` and approval for this version. Compare the UI archive's
+   SHA-512 with `uiIntegrity`. From the downloaded artifact directory publish
+   the exact archive with `npm publish ./ghq-sector-ui-<version>.tgz --ignore-scripts --access public --registry=https://registry.npmjs.org/`.
+   Do not repack it or publish the private UI development project.
+   If already published, verify the existing integrity before proceeding.
+   The CLI stage checks that npm serves the matching integrity for this version.
    Approve the protected `npm-stage` environment to allow OIDC. The stage job
    checks current `main`, the version, and the SHA-256 output of the verify job.
    It signs provenance and submits the exact bytes from the same run attempt.

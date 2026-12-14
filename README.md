@@ -42,7 +42,7 @@ nix shell github:ts-76/ghq-sector
 nix profile add github:ts-76/ghq-sector
 ```
 
-The flake provides `gsec` and `ghq-sector` from a pinned npm release, including the local editor. It supplies Node.js, ghq, Git, ripgrep and GitHub CLI. Sign in with `gh auth login` for account-aware features. In another flake, use `packages.${system}.default`.
+The flake provides `gsec` and `ghq-sector` from a pinned npm release. It supplies tar, gzip, Node.js, ghq, Git, ripgrep and GitHub CLI. Sign in with `gh auth login` for account-aware features. In another flake, use `packages.${system}.default`.
 
 ## Windows note
 
@@ -90,7 +90,7 @@ If your agent cannot follow a link, check whether it has access to the target ch
 
 ### Set up visually
 
-Run `npx ghq-sector init` in an empty directory and choose to open the editor to add repositories, preview changes, and apply. Reopen it with `npx ghq-sector edit`.
+Run `npx ghq-sector init` in an empty directory and choose to open the editor to add repositories, preview changes, and apply. On first use, confirm the optional UI download. Reopen it with `npx ghq-sector edit`.
 
 ![ghq-sector UI demo](./ghq-sector.gif)
 
@@ -272,6 +272,10 @@ Checks include:
 - symlink and source-path health for existing repos
 
 ### `gsec edit`
+
+The editor is optional. On first use, including from `init`, enter `y` to download the matching `ghq-sector-ui` archive from registry.npmjs.org. The CLI verifies the archive before extracting it with `tar` and checks the cached files on each use. No package scripts run. Press Enter to skip and keep your configuration.
+
+Each version is cached in `$XDG_CACHE_HOME/ghq-sector/ui/<version>` (default `~/.cache/ghq-sector/ui/<version>`). A valid cache works offline. Without a cached copy, run `gsec edit` in an interactive terminal first. Non-interactive commands never download the UI.
 
 Start the local config editor UI. The editor is built with [visual-json](https://github.com/vercel-labs/visual-json).
 
