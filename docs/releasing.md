@@ -31,7 +31,7 @@ the former tag/release helper remains disabled.
 
 ## Local acceptance
 
-Use Node 24 and Bun 1.3.13. Bun remains the repository manager. Retain its Socket
+Use Node 24 and Bun 1.4.5. Bun remains the repository manager. Retain its Socket
 scanner and three-day minimum release age. No global manager changes are needed.
 
 ```sh
@@ -57,8 +57,10 @@ complete audit with zero findings before any submission, then retains the raw au
 
 `pack:check` uses `bun pm pack --ignore-scripts` into a temporary directory. It
 checks the actual tarball manifest/version, both CLI bin aliases, the built CLI,
-and LICENSE. It verifies that UI assets are absent from the CLI and that the
-separate UI archive matches the CLI's integrity and file hashes. It then
+and LICENSE. Both this check and npm staging reject duplicate archive paths.
+The two CLI aliases must share a single `dist/cli/main.mjs` entry.
+The package check verifies that UI assets are absent from the CLI and that
+the separate UI archive matches the CLI's integrity and file hashes. It then
 removes the temporary CLI tarball. It removes npm
 and OIDC credentials from the packaging subprocess environment and never calls
 a publish command. CI runs it with `--consumer` on the minimum supported Node.js

@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { listPackageFiles } from "./package-files.mjs";
 
 const temp = await mkdtemp(join(tmpdir(), "ghq-sector-pack-check-"));
 const env = { ...process.env };
@@ -30,6 +31,8 @@ try {
   assert.equal(packed.status, 0, packed.stderr || packed.error?.message);
   const filename = "package-check.tgz";
   const tarball = join(temp, filename);
+  const cliBytes = await readFile(tarball);
+  const files = listPackageFiles(cliBytes);
   const contents = spawnSync("tar", ["-xOf", tarball, "package/package.json"], {
     encoding: "utf8",
   });
@@ -38,9 +41,6 @@ try {
   const expected = JSON.parse(await readFile("package.json", "utf8"));
   assert.equal(manifest.name, expected.name);
   assert.equal(manifest.version, expected.version);
-  const listed = spawnSync("tar", ["-tzf", tarball], { encoding: "utf8" });
-  assert.equal(listed.status, 0, listed.stderr);
-  const files = new Set(listed.stdout.trim().split("\n"));
   for (const name of ["gsec", "ghq-sector"])
     assert.equal(manifest.bin[name], "dist/cli/main.mjs");
   for (const file of ["dist/cli/main.mjs", "dist/cli/ui.json", "LICENSE"])
@@ -66,10 +66,7 @@ try {
   assert.ok(ui.files["index.html"]);
   assert.ok(Object.keys(ui.files).some((file) => file.endsWith(".js")));
   assert.deepEqual(
-    execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
-      .trim()
-      .split("\n")
-      .sort(),
+    [...listPackageFiles(bytes)].sort(),
     ["package.json", "LICENSE", ...Object.keys(ui.files)]
       .map((file) => "package/" + file)
       .sort(),
@@ -81,7 +78,7 @@ try {
     );
   }
   console.log(
-    `CLI: ${(await readFile(tarball)).length} bytes, optional UI: ${bytes.length} bytes`,
+    `CLI: ${cliBytes.length} bytes, optional UI: ${bytes.length} bytes`,
   );
   if (process.argv.includes("--consumer")) {
     const cwd = join(temp, "consumer");

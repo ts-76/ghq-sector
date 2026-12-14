@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { listPackageFiles } from "./package-files.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -69,6 +70,7 @@ export function requireEvidence(evidence, inspected, runId, runAttempt) {
 
 async function readArtifact(tarball, sourceSha, version) {
   const bytes = await readFile(tarball);
+  const files = listPackageFiles(bytes);
   const tarOptions = { input: bytes, encoding: "utf8" };
   const manifest = JSON.parse(
     execFileSync("tar", ["-xOzf", "-", "package/package.json"], tarOptions),
@@ -78,9 +80,6 @@ async function readArtifact(tarball, sourceSha, version) {
   assert.equal(manifest.license, "MIT");
   for (const alias of ["gsec", "ghq-sector"])
     assert.equal(manifest.bin[alias], "dist/cli/main.mjs");
-  const files = execFileSync("tar", ["-tzf", "-"], tarOptions)
-    .trim()
-    .split("\n");
   for (const file of files) {
     assert.match(
       file,
@@ -93,8 +92,10 @@ async function readArtifact(tarball, sourceSha, version) {
     "package/dist/cli/ui.json",
     "package/LICENSE",
   ])
-    assert.ok(files.includes(file));
-  assert.ok(!files.some((file) => file.startsWith("package/dist/ui-dist/")));
+    assert.ok(files.has(file));
+  assert.ok(
+    ![...files].some((file) => file.startsWith("package/dist/ui-dist/")),
+  );
   const ui = JSON.parse(
     execFileSync("tar", ["-xOzf", "-", "package/dist/cli/ui.json"], tarOptions),
   );
