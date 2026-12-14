@@ -3,7 +3,7 @@ import type { Readable } from "node:stream";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
 import { mapRepositories } from "./map-repositories.js";
-import { checkedSource } from "./store.js";
+import { checkedSource } from "./availability.js";
 
 type Hit = { repository: string; file: string; line: number; text: string };
 type Result = { hits: Hit[]; missing: string[]; truncated?: boolean };

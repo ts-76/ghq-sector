@@ -118,7 +118,7 @@ gsec grep 'new Hono(' --category experiments --dependency hono --limit 10
 - `list`、`search`、`grep`、`context` は `--usage`、`--category`、`--tag`、`--language`、`--dependency`（開発用も含む）、`--technology`、`--has` を組み合わせて、すべてに一致するものを絞り込めます。`--has` には `agents-md`、`claude-md`、`readme`、`skills`、`ci`、または台帳にあるファイルの相対パスを指定します。任意のタグは設定の各リポジトリに `"tags": ["oss", "cli"]` のように追加します。
 - `--usage work` と `--usage reference` は明示された対象だけを返します。未指定も含めるにはこの条件を外してください。
 - `--limit N` は全体の件数を正の整数で指定します。`search` は順位順、`grep` は設定順です。省略があれば標準エラーに通知します。`grep --limit N --json` は `truncated` も返します。省略時の `missing` は検索を打ち切るまでに確認した範囲です。
-- `context <repository>` は台帳の詳細を返します。カテゴリ付きパス、`provider/owner/name`、一意な名前を使えます。技術の判定根拠、スクリプト名、指示ファイル、Git の最終コミット、登録時のリンク状態も確認できます。
+- `context <repository>` は台帳の詳細を返します。カテゴリ付きパス、`provider/owner/name`、一意な名前を使えます。技術の判定根拠、スクリプト名、指示ファイル、Git の最終コミット、現在のリンク状態も確認できます。
 - `grep` は別途インストールした ripgrep（`rg`）で、設定から解決したクローン内の現在のファイルを文字列検索します。リンク先はたどらず、隠しファイルや `node_modules`、`dist`、`vendor` などを除外します。出力には実際の行が含まれるので、共有前に確認してください。
 - 各コマンドで `--config <ファイルまたはディレクトリ>` と `--json` が使えます。`list` と `search` は配列、`grep` は `hits` と `missing`、`index` は更新件数や警告を返します。
 
@@ -152,9 +152,14 @@ gsec init --ghq-root ~/ghq --workspace-root ~/workspace/sector --yes
 ```bash
 gsec context
 gsec context --json --config ./ghq-sector.config.json
+gsec context --query orders --query checkout --limit 3 --json
 ```
 
-引数を省略すると、各リポジトリの役割と指示書の場所を表示します。クローンやフック実行は行いません。`--refresh` を指定した場合のみ台帳を更新します。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` と、設定時のみ `usage` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
+リポジトリを指定しないと、設定順に一覧を表示します。`--json` は `workspaceRoot`、`ghqRoot`、`repos` を返します。各項目にはパス、説明、指示ファイル名、設定済みの役割などが含まれます。一覧と個別表示のどちらでも、リンク状態は実行時に確認します。クローンやフックは実行しません。台帳への書き込みは `--refresh` 指定時のみです。
+
+- `status` が `linked` または `worktree` の場合は `available: true` です。`missing-source`（元のクローンなし）、`missing-link`（リンクなし）、`unexpected-link`（想定外のリンク先やファイル）では `false` です。利用可能でも参照専用の場合があります。未コミット変更は別途確認してください。
+- `--query` は `search` と同じく、大文字小文字を区別せずメタデータを部分一致で検索します。正本の範囲と参照理由も対象で、正本のトピックの完全一致を最優先します。繰り返し指定すると、いずれかに一致するリポジトリを最高得点順に重複なく表示します。同点は設定順です。台帳の情報が古い場合は更新してください。
+- `--limit` は絞り込み後の件数を制限します。省略があれば標準エラーと JSON の `truncated: true` で通知します。候補を除外する前に上限を外し、参照先が不足する場合は別の語か全件で確認してください。個別リポジトリ指定時には両オプションとも使えません。
 
 ### `gsec task`
 

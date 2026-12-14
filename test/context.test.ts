@@ -43,12 +43,16 @@ it("prints repository details on demand without creating the workspace or runnin
     repos: [
       {
         path: "projects/life",
+        status: "missing-link",
+        available: false,
         repository: "github.com/ts-76/life",
         description: config.repos[0].description,
         instructions: ["AGENTS.md", "CLAUDE.md"],
       },
       {
         path: "tools/dotfiles",
+        status: "missing-source",
+        available: false,
         repository: "github.com/ts-76/dotfiles",
         description: "No description yet",
         instructions: [],

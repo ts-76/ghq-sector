@@ -132,7 +132,7 @@ gsec grep 'new Hono(' --category experiments --dependency hono --limit 10
 - Combine `--usage`, `--category`, `--tag`, `--language`, `--dependency` (including dev packages), `--technology` and `--has` on `list`, `search`, `context` or `grep`. All filters must match. Use `--has` with `agents-md`, `claude-md`, `readme`, `skills`, `ci` or a relative indexed file path. Add optional labels such as `"tags": ["oss", "cli"]` to any repo entry.
 - `--usage work` and `--usage reference` only match explicit choices. Omit the filter to include unspecified repositories.
 - `--limit N` accepts a positive integer across all repositories, in rank order for `search` and config order for `grep`. Both warn on stderr when truncated. Limited JSON grep also reports `truncated`. In that case `missing` covers only repositories visited before stopping.
-- `context <repository>` accepts a workspace path, `provider/owner/name` or a unique short name. Inspect technology evidence, script names, instructions, last commit and link status at indexing time.
+- `context <repository>` accepts a workspace path, `provider/owner/name` or a unique short name. Inspect technology evidence, script names, instructions, indexed commit and current link status.
 - `grep` needs ripgrep (`rg`) on PATH. It searches live files in configured ghq checkouts for a literal string, skips hidden files and directories such as `node_modules`, `dist` and `vendor`, and does not follow symlinks. Review matched lines before sharing.
 - All catalog commands support `--config <file-or-directory>` and `--json`. List and search return arrays, grep returns `hits` and `missing`, and index reports counts and warnings.
 
@@ -166,9 +166,14 @@ Options:
 ```bash
 gsec context
 gsec context --json --config ./ghq-sector.config.json
+gsec context --query orders --query checkout --limit 3 --json
 ```
 
-Without a repository argument, print the repository map on demand without cloning or running hooks. Only `--refresh` writes the catalog. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, `instructions` and optional `usage`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
+Without a repository argument, `context` returns a map in configuration order. JSON includes `workspaceRoot`, `ghqRoot` and `repos` with paths, descriptions, instruction filenames and configured roles. Both the map and individual details check the workspace path live, even with a cached catalog. No clones or hooks run. Only `--refresh` writes the catalog.
+
+- `available` is true for `linked` and `worktree`. It is false for `missing-source`, `missing-link` and `unexpected-link`. An available path can still be reference-only or dirty. Check Git state separately.
+- `--query` uses the same case-insensitive metadata substring ranking as `search`, including `sourceOfTruthFor` and `referenceReason`. Exact authoritative topics rank first. Repeat the option for alternatives. Each repo appears once at its best score. Ties retain config order. Cached metadata can be stale.
+- Use `--limit` after filtering. If results are omitted, stderr warns and the JSON map includes `truncated: true`. Remove the limit to check other candidates. Neither option accepts a positional repository. Try another term or the full map if a required reference is absent.
 
 ### `gsec task`
 

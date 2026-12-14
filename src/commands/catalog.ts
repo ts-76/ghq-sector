@@ -7,6 +7,7 @@ import {
   selectRepository,
   type Filters,
 } from "../catalog/query.js";
+import { availability } from "../catalog/availability.js";
 import { loadCatalog, refreshCatalog } from "../catalog/store.js";
 import { resolveTaskContext } from "./task-context.js";
 import {
@@ -20,6 +21,7 @@ interface Options extends Filters {
   json?: boolean;
   config?: string;
   task?: string;
+  query?: string | string[];
   rebuild?: boolean;
   refresh?: boolean;
   limit?: number | string;
@@ -75,7 +77,17 @@ export async function runCatalog(
     return;
   }
   const workspaceMap = op === "context" && term === undefined;
+  const queries = [options.query ?? []].flat();
+  if (queries.some((q) => typeof q !== "string" || !q.trim()))
+    throw new Error("Specify a non-empty --query term");
+  if (
+    op === "context" &&
+    !workspaceMap &&
+    (queries.length || limit !== undefined)
+  )
+    throw new Error("Use --query or --limit without a repository argument");
   const configOnly =
+    !queries.length &&
     !options.refresh &&
     !options.language &&
     !options.technology &&
@@ -87,8 +99,17 @@ export async function runCatalog(
     );
   }
   async function printMap(repos: typeof config.repos) {
-    const selected = { ...config, repos };
-    if (options.json) print(await buildAgentContext(selected), "");
+    const truncated = limit !== undefined && repos.length > limit;
+    const selected = { ...config, repos: repos.slice(0, limit) };
+    if (truncated) console.error("Results truncated by --limit");
+    if (options.json)
+      print(
+        {
+          ...(await buildAgentContext(selected)),
+          ...(truncated && { truncated }),
+        },
+        "",
+      );
     else process.stdout.write(await formatAgentContext(selected));
   }
   const catalog = options.refresh
@@ -102,13 +123,29 @@ export async function runCatalog(
   }));
   const selected = () =>
     config.repos.filter((_, i) => matches(repositories[i], options));
-  if (workspaceMap) return printMap(selected());
+  if (workspaceMap) {
+    if (!queries.length) return printMap(selected());
+    const ranked = repositories
+      .map((repo, i) => ({
+        repo: config.repos[i],
+        score: matches(repo, options)
+          ? Math.max(...queries.map((q) => rank(repo, q).score))
+          : 0,
+      }))
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score);
+    return printMap(ranked.map((r) => r.repo));
+  }
   if (op === "context") {
     const r = selectRepository(
       repositories.filter((repo) => matches(repo, options)),
       term!,
     );
-    const { fingerprint: _, ...detail } = r;
+    const { fingerprint: _, ...metadata } = r;
+    const detail = {
+      ...metadata,
+      ...(await availability(config, config.repos[repositories.indexOf(r)])),
+    };
     const fields = Object.entries(detail).map(
       ([key, value]) =>
         key +

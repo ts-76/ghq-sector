@@ -1,7 +1,8 @@
 import path from "node:path";
 import { loadConfig } from "../config/load-config.js";
 import { resolveConfigForCurrentMachine } from "../config/machine-paths.js";
-import { catalogFreshness, checkedSource } from "../catalog/store.js";
+import { catalogFreshness } from "../catalog/store.js";
+import { checkedSource } from "../catalog/availability.js";
 import { selectRepository } from "../catalog/query.js";
 import { mapRepositories } from "../catalog/map-repositories.js";
 import { git } from "../workspace/task-git.js";

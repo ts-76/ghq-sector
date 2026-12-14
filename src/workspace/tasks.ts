@@ -14,7 +14,7 @@ import {
 import path from "node:path";
 
 import { hash } from "../catalog/metadata.js";
-import { checkedSource } from "../catalog/store.js";
+import { checkedSource } from "../catalog/availability.js";
 import type { GhqWsConfig } from "../config/schema.js";
 import {
   getRepoDestinationPath,

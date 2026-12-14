@@ -2,6 +2,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
+import { availability } from "../catalog/availability.js";
+import { mapRepositories } from "../catalog/map-repositories.js";
 import { activeSource } from "../shared/repo-paths.js";
 
 const START_MARKER = "<!-- ghq-sector:start -->";
@@ -32,19 +34,18 @@ export function referenceMetadata(
 }
 
 export async function buildAgentContext(config: GhqWsConfig) {
-  const repos = await Promise.all(
-    config.repos.map(async (repo) => {
-      const source = activeSource(config, repo);
-      return {
-        path: path.posix.join(repo.category, repo.name),
-        repository: repoKey(repo),
-        ...(repo.usage && { usage: repo.usage }),
-        ...referenceMetadata(repo),
-        description: await getRepoSummary(config, repo),
-        instructions: await findInstructions(source),
-      };
-    }),
-  );
+  const repos = await mapRepositories(config.repos, async (repo) => {
+    const source = activeSource(config, repo);
+    return {
+      path: path.posix.join(repo.category, repo.name),
+      repository: repoKey(repo),
+      ...(await availability(config, repo)),
+      ...(repo.usage && { usage: repo.usage }),
+      ...referenceMetadata(repo),
+      description: await getRepoSummary(config, repo),
+      instructions: await findInstructions(source),
+    };
+  });
   return {
     ...(config.taskName && { task: config.taskName }),
     workspaceRoot: config.workspaceRoot,
@@ -86,7 +87,7 @@ export async function formatAgentContext(config: GhqWsConfig) {
   for (const repo of repos) {
     lines.push(
       display(
-        `${repo.path}/${repo.usage ? " [Usage: " + repo.usage + "]" : ""} - ${repo.description} (${repo.repository})`,
+        `${repo.path}/${repo.usage ? " [Usage: " + repo.usage + "]" : ""} - ${repo.description} (${repo.repository}) [${repo.status}${repo.available ? "" : ", unavailable"}]`,
       ),
     );
     if (repo.sourceOfTruthFor)
