@@ -152,8 +152,28 @@ it("creates isolated worktrees from HEAD, links references and routes catalog co
   expect(
     (await cli("context", "--task", "one", "--usage", "work")).repos,
   ).toMatchObject([
-    { description: "TaskSpecific", instructions: ["AGENTS.md"] },
+    {
+      status: "worktree",
+      available: true,
+      description: "TaskSpecific",
+      instructions: ["AGENTS.md"],
+    },
     { path: "projects/ui" },
+  ]);
+  expect(
+    (await cli("context", "--task", "one", "--query", "TaskSpecific")).repos,
+  ).toMatchObject([
+    { path: "projects/shop", status: "worktree", available: true },
+  ]);
+  expect(
+    (await cli("context", "--task", "one", "--query", "archive")).repos,
+  ).toMatchObject([
+    {
+      path: "projects/archive",
+      usage: "reference",
+      status: "linked",
+      available: true,
+    },
   ]);
   expect(await cli("index", "--task", "one")).toMatchObject({
     total: 3,

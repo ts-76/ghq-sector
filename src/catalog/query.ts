@@ -59,7 +59,10 @@ export function matches(
   );
 }
 
-export function rank(r: Repository, query: string) {
+export function rank(
+  r: Repository & Pick<GhqWsRepoConfig, "sourceOfTruthFor" | "referenceReason">,
+  query: string,
+) {
   const q = query.trim().toLowerCase();
   if (!q) throw new Error("Specify a non-empty search term");
   const reasons: string[] = [];
@@ -70,6 +73,13 @@ export function rank(r: Repository, query: string) {
       score = Math.max(score, weight);
     }
   }
+  if (r.sourceOfTruthFor)
+    match(
+      "source of truth",
+      same(r.sourceOfTruthFor, q) ? 110 : 95,
+      r.sourceOfTruthFor,
+    );
+  if (r.referenceReason) match("reference reason", 75, r.referenceReason);
   match("name", same(r.name, q) ? 100 : 80, r.name);
   match("tag", r.tags.some((t) => same(t, q)) ? 90 : 70, ...r.tags);
   const deps = [...r.dependencies, ...r.devDependencies];

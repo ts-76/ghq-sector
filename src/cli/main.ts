@@ -81,7 +81,12 @@ for (const [op, args, help] of [
     .option("--json", "print machine-readable results");
   if (op === "index")
     command.option("--rebuild", "replace the index from scratch");
-  if (op === "grep" || op === "search")
+  if (op === "context")
+    command.option(
+      "--query <term>",
+      "rank the workspace map by a metadata substring (repeat for alternatives)",
+    );
+  if (op === "grep" || op === "search" || op === "context")
     command.option(
       "--limit <count>",
       "maximum number of results across repositories",

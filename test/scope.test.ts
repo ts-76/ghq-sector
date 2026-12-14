@@ -1,5 +1,12 @@
 import { execFile, spawnSync } from "node:child_process";
-import { mkdir, writeFile, readFile, symlink } from "node:fs/promises";
+import {
+  mkdir,
+  writeFile,
+  readFile,
+  symlink,
+  rename,
+  unlink,
+} from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
@@ -166,3 +173,73 @@ it("keeps authoritative topics and reference reasons in live context and outside
     "API v2",
   );
 });
+
+it("checks live workspace availability even when the index is stale", async () => {
+  const { config, run, first, second } = await setup();
+  const link = path.join(config.workspaceRoot, "projects/life");
+  await mkdir(path.dirname(link), { recursive: true });
+  await symlink(first, link);
+  await run("index");
+  const index = path.join(config.workspaceRoot, ".ghq-sector/index.json");
+  const previous = await readFile(index, "utf8");
+  const check = async (status: string, available: boolean) => {
+    const detail = JSON.parse((await run("context", "life", "--json")).stdout);
+    const map = JSON.parse(
+      (await run("context", "--usage", "work", "--json")).stdout,
+    );
+    expect(detail).toMatchObject({ status, available });
+    expect(map.repos).toMatchObject([{ status, available }]);
+  };
+  await check("linked", true);
+  await unlink(link);
+  await check("missing-link", false);
+  await symlink(second, link);
+  await check("unexpected-link", false);
+  await rename(first, first + "-moved");
+  await check("missing-source", false);
+  expect((await run("context")).stdout).toContain(
+    "missing-source, unavailable",
+  );
+  expect(await readFile(index, "utf8")).toBe(previous);
+}, 20000);
+
+it("ranks authoritative matches, combines queries and limits only after filtering", async () => {
+  const { config, save, run } = await setup();
+  config.repos[1].sourceOfTruthFor = "Hono";
+  config.repos[1].referenceReason = "APIの参照用";
+  await save();
+  const query = async (...args: string[]) =>
+    JSON.parse((await run("context", "--json", ...args)).stdout);
+  const result = await run(
+    "context",
+    "--query",
+    "hono",
+    "--limit",
+    "1",
+    "--json",
+  );
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    truncated: true,
+    repos: [{ path: "tools/dotfiles", sourceOfTruthFor: "Hono" }],
+  });
+  expect(result.stderr).toContain("truncated");
+  expect(
+    (await query("--query", "hono", "--usage", "work", "--limit", "1")).repos,
+  ).toMatchObject([{ path: "projects/life" }]);
+  expect(
+    (await query("--query", "参照用", "--query", "Hono")).repos,
+  ).toMatchObject([{ path: "tools/dotfiles" }, { path: "projects/life" }]);
+  expect((await query("--query", "not-present")).repos).toEqual([]);
+  expect((await query("--limit", "1")).repos).toHaveLength(1);
+  await expect(query("--query", " ")).rejects.toThrow("non-empty");
+  await expect(query("life", "--query", "hono")).rejects.toThrow(
+    "without a repository",
+  );
+  await expect(query("--limit", "0")).rejects.toThrow("positive integer");
+  expect(
+    JSON.parse((await run("search", "Hono", "--json")).stdout)[0].reasons,
+  ).toContain("source of truth");
+  await expect(
+    readFile(path.join(config.workspaceRoot, ".ghq-sector/index.json")),
+  ).rejects.toMatchObject({ code: "ENOENT" });
+}, 20000);
