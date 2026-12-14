@@ -1,3 +1,5 @@
+import { repositoryUsages } from "./schema.js";
+
 export interface JsonSchema {
   type: string;
   minLength?: number;
@@ -83,6 +85,12 @@ export function buildJsonSchema(): JsonSchema {
               type: "string",
               description:
                 "Category directory under workspaceRoot where the symlink should be created.",
+            },
+            usage: {
+              type: "string",
+              enum: [...repositoryUsages],
+              description:
+                "Editing guidance: work or reference. Reference checkouts remain writable.",
             },
             tags: {
               type: "array",

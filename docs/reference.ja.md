@@ -73,6 +73,8 @@ cd ~/workspace/orders
 
 ### エージェントに渡す情報を調整する
 
+- 各リポジトリの `usage` は任意です。`work` は作業対象、`reference` は参照専用という指示です。未指定の場合は編集の可否を推測せず、依頼内容を確認してください。設定画面の Usage でも選択できます。リンク先の書き込み権限は変わりません。
+
 - `sync`、`apply`、`clone` はルートの `AGENTS.md` を更新します。チームのルールは `<!-- ghq-sector:start -->` と `<!-- ghq-sector:end -->` で囲まれた範囲の外に書くと、再同期後も残ります。
 - リポジトリ一覧は設定ディレクトリで `gsec context` を実行して取得します。説明には `repos[].description`（最大120文字）を優先し、省略時は `package.json` の説明、README の順で最大30文字を抜粋します。各リポジトリ直下の `AGENTS.md` と `CLAUDE.md` はファイル名だけを掲載します。
 - 設定を変更したら、元の設定ファイルがあるディレクトリで `npx ghq-sector sync` を実行します。新たにクローンが必要な場合は `apply` を使います。共有された設定は実行前にフックやコピー先を確認してください。
@@ -105,13 +107,17 @@ gsec index
 gsec list --category experiments --dependency hono
 gsec search cloudflare --language typescript --json
 gsec context experiments/demo --json
-gsec grep 'new Hono(' --category experiments --dependency hono
+gsec context --usage work --tag api --json
+gsec search hono --limit 5
+gsec grep 'new Hono(' --category experiments --dependency hono --limit 10
 ```
 
 ### 検索条件と結果
 
 - `list` は設定順に表示します。`search` は名前、タグ、依存パッケージ、技術、説明、言語、パス、README の短い抜粋などを大文字小文字を区別せず部分一致で検索します。一致した項目を表示し、名前の完全一致などを優先します。
-- `list`、`search`、`grep` は `--category`、`--tag`、`--language`、`--dependency`（開発用も含む）、`--technology`、`--has` を組み合わせて、すべてに一致するものを絞り込めます。`--has` には `agents-md`、`claude-md`、`readme`、`skills`、`ci`、または台帳にあるファイルの相対パスを指定します。任意のタグは設定の各リポジトリに `"tags": ["oss", "cli"]` のように追加します。
+- `list`、`search`、`grep`、`context` は `--usage`、`--category`、`--tag`、`--language`、`--dependency`（開発用も含む）、`--technology`、`--has` を組み合わせて、すべてに一致するものを絞り込めます。`--has` には `agents-md`、`claude-md`、`readme`、`skills`、`ci`、または台帳にあるファイルの相対パスを指定します。任意のタグは設定の各リポジトリに `"tags": ["oss", "cli"]` のように追加します。
+- `--usage work` と `--usage reference` は明示された対象だけを返します。未指定も含めるにはこの条件を外してください。
+- `--limit N` は全体の件数を正の整数で指定します。`search` は順位順、`grep` は設定順です。省略があれば標準エラーに通知します。`grep --limit N --json` は `truncated` も返します。省略時の `missing` は検索を打ち切るまでに確認した範囲です。
 - `context <repository>` は台帳の詳細を返します。カテゴリ付きパス、`provider/owner/name`、一意な名前を使えます。技術の判定根拠、スクリプト名、指示ファイル、Git の最終コミット、登録時のリンク状態も確認できます。
 - `grep` は別途インストールした ripgrep（`rg`）で、設定から解決したクローン内の現在のファイルを文字列検索します。リンク先はたどらず、隠しファイルや `node_modules`、`dist`、`vendor` などを除外します。出力には実際の行が含まれるので、共有前に確認してください。
 - 各コマンドで `--config <ファイルまたはディレクトリ>` と `--json` が使えます。`list` と `search` は配列、`grep` は `hits` と `missing`、`index` は更新件数や警告を返します。
@@ -148,7 +154,42 @@ gsec context
 gsec context --json --config ./ghq-sector.config.json
 ```
 
-引数を省略すると、各リポジトリの役割と指示書の場所を表示します。クローン、ファイルの書き込み、フックの実行は行いません。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
+引数を省略すると、各リポジトリの役割と指示書の場所を表示します。クローンやフック実行は行いません。`--refresh` を指定した場合のみ台帳を更新します。`--json` では `workspaceRoot`、`ghqRoot` と、設定順に各リポジトリの `path`、`repository`、`description`、`instructions` と、設定時のみ `usage` を含む `repos` を返します。未取得のリポジトリも含むため、実際のリンク状態は `gsec doctor` で確認してください。
+
+### `gsec task`
+
+```sh
+gsec task create feature-auth
+gsec task list
+gsec task status feature-auth --json
+gsec context --task feature-auth --usage work
+gsec index --task feature-auth
+gsec grep deliveryDate --task feature-auth
+```
+
+設定ディレクトリで実行します。タスク名は英数字で始まる半角英数字・ハイフン・アンダースコアの1〜64文字です。各コマンドで `--config <path>` と `--json` を使えます。
+
+- `work` が1件以上必要です。選んだ各クローンの作成時点の HEAD から `task/<名前>` ブランチを作り、別の作業ディレクトリを用意します。元の未コミット変更は引き継ぎません。
+- `reference` は既存のクローンを共有するリンクです。書き込みは元に反映されます。用途未指定のリポジトリは含めません。対象は事前にローカルに取得してください。
+- 作成先は `<workspaceRoot>/.ghq-sector/tasks/<名前>/` です。表示されたディレクトリでエージェントを起動してください。ここには実際の変更があるため、キャッシュとして削除しないでください。
+- `context`、`index`、`list`、`search`、`grep` に必ず `--task <名前>` を付けてください。省略時は通常のクローンが対象です。台帳はタスク別で、`grep` は未コミットの変更も検索します。メタデータを読み直すには `--refresh` または `index` を使います。
+- `task status` はブランチ、HEAD、未コミット変更の有無を表示します。対象の構成やブランチ、リンク先が変わった場合は処理を停止します。タスク作成は設定の hooks や resources を実行しません。
+
+#### タスクの削除
+
+エージェントや開発サーバーを停止し、元の設定ディレクトリから実行します。
+
+```bash
+gsec task remove feature-auth        # 削除対象を確認
+gsec task remove feature-auth --yes  # 再検査して削除
+```
+
+- 全作業先を先に検査します。変更、未追跡ファイル、無視対象（例 `node_modules`）があれば、`git status --ignored` で確認して必要なファイルを退避してください。ロック中、Git 操作中、サブモジュールや変更を隠すインデックス設定がある場合も停止します。
+- 各タスクの HEAD が元のクローンの現在の HEAD に含まれている必要があります。squash マージなどで履歴が異なる場合も停止します。`--yes` で検査を省略することはできません。
+- `work` は Git で worktree を削除し、`reference` はリンクだけを外します。`task/<名前>` ブランチは残るため、同名のタスクはそのまま再作成できません。メモや台帳などの残りのファイルは `<workspaceRoot>/.ghq-sector/removed-tasks/` 配下に移動し、保存先を表示します。
+- 複数リポジトリの削除は一括で取り消せません。検査後に別のプロセスがファイルを書き込まないようにしてください。
+
+途中で失敗した場合は `task list` で未完了のタスクを確認し、タスク直下の `task.json` と各クローンの `git worktree list` を照合してください。復旧時は変更、未追跡ファイル、未マージコミットを確認します。強制上書き、自動ロールバックは行いません。
 
 ### `gsec sync`
 

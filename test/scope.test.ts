@@ -1,0 +1,148 @@
+import { execFile, spawnSync } from "node:child_process";
+import { mkdir, writeFile, readFile, symlink } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { expect, it } from "vitest";
+import { buildJsonSchema } from "../src/config/build-json-schema.js";
+import { parseConfig } from "../src/config/validate-config.js";
+import { serializeConfig } from "../src/config/serialize-config.js";
+import { loadConfig } from "../src/config/load-config.js";
+import { getRepoSourcePath } from "../src/shared/repo-paths.js";
+import { generateAgentsMd } from "../src/workspace/generate-agents-md.js";
+import { createConfig, makeTempRoot } from "./helpers.js";
+
+async function setup() {
+  const root = await makeTempRoot();
+  const config = createConfig(root);
+  config.repos[0].usage = "work";
+  config.repos[0].tags = ["api"];
+  config.repos[1].usage = "reference";
+  config.repos[1].description = "life example";
+  const file = path.join(root, "config.json");
+  const save = () => writeFile(file, JSON.stringify(config));
+  await save();
+  const [first, second] = config.repos.map((r) =>
+    getRepoSourcePath(config.ghqRoot, r),
+  );
+  for (const dir of [first, second]) await mkdir(dir, { recursive: true });
+  await writeFile(
+    path.join(first, "package.json"),
+    '{"dependencies":{"hono":"4"}}',
+  );
+  // Hide the developer's ghq installation so the test cannot query real clones.
+  const rg = spawnSync("sh", ["-c", "command -v rg"], { encoding: "utf8" });
+  if (rg.status === 0) await symlink(rg.stdout.trim(), path.join(root, "rg"));
+  const run = (...args: string[]) =>
+    promisify(execFile)(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        path.resolve("src/cli/main.ts"),
+        ...args,
+        "--config",
+        file,
+      ],
+      { cwd: root, env: { ...process.env, PATH: root } },
+    );
+  return { config, root, run, save, first, second };
+}
+
+it("round trips guidance through both formats and rejects unknown values", async () => {
+  const { config, root } = await setup();
+  expect(
+    buildJsonSchema().properties?.repos.items?.properties?.usage.enum,
+  ).toEqual(["work", "reference"]);
+  for (const ext of ["yaml", "json"]) {
+    const file = path.join(root, "test." + ext);
+    await writeFile(file, serializeConfig(file, config));
+    expect((await loadConfig(file)).config.repos).toEqual(config.repos);
+  }
+  expect(() =>
+    parseConfig({ ...config, repos: [{ ...config.repos[0], usage: "read" }] }),
+  ).toThrow();
+  const agents = await readFile(await generateAgentsMd(config), "utf8");
+  expect(agents).toContain("Do not edit reference");
+  expect(agents).not.toContain("dotfiles");
+});
+
+it("combines scope and catalog filters and respects changes after indexing", async () => {
+  const { config, run, save } = await setup();
+  const json = async (...args: string[]) =>
+    JSON.parse((await run(...args, "--json")).stdout);
+  await run("index");
+  expect((await run("context", "--usage", "reference")).stdout).toContain(
+    "Usage: reference",
+  );
+  expect(
+    (
+      await json(
+        "context",
+        "--usage",
+        "work",
+        "--tag",
+        "API",
+        "--dependency",
+        "hono",
+      )
+    ).repos,
+  ).toMatchObject([{ usage: "work", path: "projects/life" }]);
+  expect(
+    (await json("context", "--usage", "reference", "--category", "projects"))
+      .repos,
+  ).toEqual([]);
+  expect((await json("context", "life")).usage).toBe("work");
+  config.repos[0].usage = "reference";
+  delete config.repos[1].usage;
+  await save();
+  expect(await json("list", "--usage", "work")).toEqual([]);
+  expect(await json("search", "life", "--usage", "reference")).toMatchObject([
+    { name: "life", usage: "reference" },
+  ]);
+  await expect(run("context", "life", "--usage", "work")).rejects.toThrow(
+    "Unknown repository",
+  );
+  await expect(run("context", "--usage", "other")).rejects.toThrow("--usage");
+}, 15000);
+
+it("limits ranked search after sorting and keeps notices off JSON stdout", async () => {
+  const { run, config, save } = await setup();
+  config.repos.reverse();
+  await save();
+  const result = await run("search", "life", "--limit", "1", "--json");
+  expect(JSON.parse(result.stdout)).toMatchObject([{ name: "life" }]);
+  expect(result.stderr).toContain("truncated");
+  expect((await run("search", "life", "--limit", "2")).stderr).toBe("");
+  for (const invalid of ["0", "1.5", "abc"])
+    await expect(run("search", "life", "--limit", invalid)).rejects.toThrow(
+      "--limit",
+    );
+}, 10000);
+
+it.skipIf(spawnSync("rg", ["--version"]).status !== 0)(
+  "bounds live matches across repositories and stops before the output buffer fills",
+  async () => {
+    const { first, second, run } = await setup();
+    await writeFile(path.join(first, "foo.txt"), "needle\n");
+    await writeFile(path.join(second, "bar.txt"), "needle\n");
+    const limited = async (limit: string, ...args: string[]) =>
+      JSON.parse(
+        (await run("grep", "needle", "--limit", limit, "--json", ...args))
+          .stdout,
+      );
+    expect(await limited("1")).toMatchObject({
+      truncated: true,
+      hits: [{ repository: "projects/life" }],
+    });
+    expect(await limited("2")).toMatchObject({ truncated: false });
+    expect(await limited("1", "--usage", "reference")).toMatchObject({
+      truncated: false,
+      hits: [{ repository: "tools/dotfiles" }],
+    });
+    await writeFile(path.join(first, "foo.txt"), "needle\n".repeat(100000));
+    const result = await run("grep", "needle", "--limit", "2");
+    expect(result.stdout.trim().split("\n")).toHaveLength(2);
+    expect(result.stderr).toContain("truncated");
+  },
+  15000,
+);

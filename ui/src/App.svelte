@@ -823,7 +823,7 @@ function editDefault(field: "provider" | "category", text: string) {
 
 function editRepoChoice(
   index: number,
-  field: "provider" | "category",
+  field: "provider" | "category" | "usage",
   text: string,
 ) {
   if (!draftObjectReady || loading || saving || applying) return;
@@ -832,7 +832,9 @@ function editRepoChoice(
   const repos = [...config.repos];
   const repo = repos[index];
   if (!repo || typeof repo !== "object" || Array.isArray(repo)) return;
-  repos[index] = { ...repo, [field]: text };
+  const next = { ...repo, [field]: text };
+  if (field === "usage" && !text) delete next.usage;
+  repos[index] = next;
   editVisual({ ...config, repos } as JsonValue);
 }
 
@@ -1167,7 +1169,7 @@ function defaultText(field: "provider" | "category") {
       </section>
 
       <details class="panel disclosure choices-panel">
-        <summary><strong>Provider and category choices</strong></summary>
+        <summary><strong>Provider, category and usage</strong></summary>
         <p class="muted compact-note">
           Suggestions follow this draft. Custom git hosts and categories stay
           editable.
@@ -1230,6 +1232,20 @@ function defaultText(field: "provider" | "category") {
                   editRepoChoice(index, "category", event.currentTarget.value)}
                 disabled={loading || saving || applying}
               />
+            </label>
+            <label class="field-label">
+              <span>Usage</span>
+              <select
+                aria-label={`Repository ${index + 1} usage`}
+                value={typeof repo.usage === "string" ? repo.usage : ""}
+                oninput={(event) =>
+                  editRepoChoice(index, "usage", event.currentTarget.value)}
+                disabled={loading || saving || applying}
+              >
+                <option value="">Unspecified</option>
+                <option value="work">Work</option>
+                <option value="reference">Reference (still writable)</option>
+              </select>
             </label>
           </fieldset>
         {/each}

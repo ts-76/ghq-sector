@@ -2,12 +2,15 @@ import * as v from "valibot";
 
 export const hookListSchema = v.array(v.string());
 
+export const repositoryUsages = ["work", "reference"] as const;
+
 export const repoSchema = v.object({
   provider: v.string(),
   owner: v.string(),
   name: v.string(),
   category: v.string(),
   description: v.optional(v.string()),
+  usage: v.optional(v.picklist(repositoryUsages)),
   tags: v.optional(v.array(v.pipe(v.string(), v.trim(), v.nonEmpty()))),
 });
 
@@ -57,6 +60,9 @@ export const configSchema = v.object({
   agentSkills: v.optional(agentSkillsSchema),
 });
 
-export type GhqWsConfig = v.InferOutput<typeof configSchema>;
+// Set only by the task loader after validating its managed workspace.
+export type GhqWsConfig = v.InferOutput<typeof configSchema> & {
+  taskName?: string;
+};
 export type GhqWsRepoConfig = v.InferOutput<typeof repoSchema>;
 export type GhqWsResourceConfig = v.InferOutput<typeof resourceSchema>;

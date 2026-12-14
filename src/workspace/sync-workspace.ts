@@ -71,6 +71,8 @@ export function assertWorkspaceLinkLayout(
     [
       ...links,
       ...[
+        "tasks",
+        "removed-tasks",
         "index.json",
         "repo-links-manifest.json",
         "agent-skills-manifest.json",

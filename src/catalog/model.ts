@@ -23,6 +23,7 @@ const entry = v.object({
   lastCommit: v.nullable(v.string()),
   status: v.picklist([
     "linked",
+    "worktree",
     "missing-source",
     "missing-link",
     "unexpected-link",

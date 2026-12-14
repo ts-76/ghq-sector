@@ -1,6 +1,8 @@
+import { loadTask } from "../workspace/tasks.js";
 import { grepRepositories } from "../catalog/grep.js";
 import {
   matches,
+  matchesConfig,
   rank,
   selectRepository,
   type Filters,
@@ -17,8 +19,10 @@ export type Operation = "index" | "list" | "search" | "grep" | "context";
 interface Options extends Filters {
   json?: boolean;
   config?: string;
+  task?: string;
   rebuild?: boolean;
   refresh?: boolean;
+  limit?: number | string;
 }
 
 export async function runCatalog(
@@ -28,8 +32,24 @@ export async function runCatalog(
 ) {
   if ((op === "search" || op === "grep") && !term?.trim())
     throw new Error("Specify a non-empty search term");
+  if (
+    options.usage !== undefined &&
+    options.usage !== "work" &&
+    options.usage !== "reference"
+  )
+    throw new Error("--usage must be work or reference");
+  const limit = options.limit === undefined ? undefined : Number(options.limit);
+  if (
+    limit !== undefined &&
+    (!Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      !/^\d+$/.test(String(options.limit)))
+  )
+    throw new Error("--limit must be a positive integer");
   const loaded = await loadConfig(options.config);
-  const config = await resolveConfigForCurrentMachine(loaded.config);
+  const base = await resolveConfigForCurrentMachine(loaded.config);
+  const config =
+    options.task === undefined ? base : await loadTask(base, options.task);
   const print = (data: unknown, text: string) =>
     process.stdout.write(
       options.json ? JSON.stringify(data, null, 2) + "\n" : text,
@@ -40,7 +60,7 @@ export async function runCatalog(
       options.rebuild,
     );
     const missing = catalog.repositories
-      .filter((r) => r.status !== "linked")
+      .filter((r) => r.status !== "linked" && r.status !== "worktree")
       .map((r) => ({ path: r.path, status: r.status }));
     const warnings = catalog.repositories.flatMap((r) =>
       r.warnings.map((w) => r.path + ": " + w),
@@ -56,16 +76,39 @@ export async function runCatalog(
     );
     return;
   }
-  if (op === "context" && term === undefined) {
-    if (options.json) print(await buildAgentContext(config), "");
-    else process.stdout.write(await formatAgentContext(config));
-    return;
+  const workspaceMap = op === "context" && term === undefined;
+  const configOnly =
+    !options.refresh &&
+    !options.language &&
+    !options.technology &&
+    !options.dependency &&
+    !options.has;
+  if (workspaceMap && configOnly) {
+    return printMap(
+      config.repos.filter((repo) => matchesConfig(repo, options)),
+    );
   }
-  const { repositories } = options.refresh
+  async function printMap(repos: typeof config.repos) {
+    const selected = { ...config, repos };
+    if (options.json) print(await buildAgentContext(selected), "");
+    else process.stdout.write(await formatAgentContext(selected));
+  }
+  const catalog = options.refresh
     ? (await refreshCatalog(config)).catalog
     : await loadCatalog(config);
+  // Editing guidance always comes from config, even with an existing index.
+  const repositories = catalog.repositories.map((entry, i) => ({
+    ...entry,
+    ...(config.repos[i].usage && { usage: config.repos[i].usage }),
+  }));
+  const selected = () =>
+    config.repos.filter((_, i) => matches(repositories[i], options));
+  if (workspaceMap) return printMap(selected());
   if (op === "context") {
-    const r = selectRepository(repositories, term!);
+    const r = selectRepository(
+      repositories.filter((repo) => matches(repo, options)),
+      term!,
+    );
     const { fingerprint: _, ...detail } = r;
     const fields = Object.entries(detail).map(
       ([key, value]) =>
@@ -86,9 +129,10 @@ export async function runCatalog(
     const result = await grepRepositories(
       {
         ...config,
-        repos: config.repos.filter((_, i) => matches(repositories[i], options)),
+        repos: selected(),
       },
       term!,
+      limit,
     );
     print(
       result,
@@ -99,6 +143,7 @@ export async function runCatalog(
         )
         .join(""),
     );
+    if (result.truncated) console.error("Results truncated by --limit");
     if (!options.json && result.missing.length)
       console.error("Skipped missing sources: " + result.missing.join(", "));
     return;
@@ -111,6 +156,7 @@ export async function runCatalog(
         path: r.path,
         name: r.name,
         category: r.category,
+        ...(r.usage && { usage: r.usage }),
         tags: r.tags,
         description: r.description,
         status: r.status,
@@ -119,6 +165,10 @@ export async function runCatalog(
     })
     .filter((r) => r.score !== 0);
   if (op === "search") results.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  if (limit !== undefined && results.length > limit) {
+    results.length = limit;
+    console.error("Results truncated by --limit");
+  }
   print(
     results,
     results
@@ -126,6 +176,7 @@ export async function runCatalog(
         (r) =>
           [
             r.path,
+            r.usage && "usage: " + r.usage,
             r.description,
             r.tags.map((t) => "#" + t).join(" "),
             r.status === "linked" ? "" : r.status,

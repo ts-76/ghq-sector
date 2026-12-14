@@ -935,6 +935,9 @@ describe("JSON editor presentation", () => {
     ).toBe("category-choices");
     await input("Repository 1 provider", "another.private.example");
     await input("Repository 1 category", "custom-category");
+    await input("Repository 1 usage", "reference");
+    expect(JSON.parse(raw()).repos[0].usage).toBe("reference");
+    await input("Repository 1 usage", "");
     expect(JSON.parse(raw()).repos).toEqual([
       {
         ...draft.repos[0],

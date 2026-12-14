@@ -1,7 +1,9 @@
+import type { GhqWsRepoConfig } from "../config/schema.js";
 import type { Repository } from "./model.js";
 
 export interface Filters {
   category?: string;
+  usage?: string;
   tag?: string;
   language?: string;
   technology?: string;
@@ -27,12 +29,26 @@ function hasFile(repo: Repository, name: string) {
   }
 }
 
-export function matches(r: Repository, f: Filters) {
+export function matchesConfig(
+  r: Pick<GhqWsRepoConfig, "category" | "tags" | "usage">,
+  f: Filters,
+) {
+  const { tag } = f;
+  return (
+    (!f.category || same(r.category, f.category)) &&
+    (!f.usage || r.usage === f.usage) &&
+    (!tag || (r.tags ?? []).some((t) => same(t, tag)))
+  );
+}
+
+export function matches(
+  r: Repository & Pick<GhqWsRepoConfig, "usage">,
+  f: Filters,
+) {
   const includes = (values: string[], value?: string) =>
     !value || values.some((item) => same(item, value));
   return (
-    (!f.category || same(r.category, f.category)) &&
-    includes(r.tags, f.tag) &&
+    matchesConfig(r, f) &&
     includes(r.languages, f.language) &&
     includes(
       r.technologies.map((t) => t.name),

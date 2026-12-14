@@ -2,7 +2,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
-import { getRepoSourcePath } from "../shared/repo-paths.js";
+import { activeSource } from "../shared/repo-paths.js";
 
 const START_MARKER = "<!-- ghq-sector:start -->";
 const END_MARKER = "<!-- ghq-sector:end -->";
@@ -25,10 +25,11 @@ async function findInstructions(repoRoot: string) {
 export async function buildAgentContext(config: GhqWsConfig) {
   const repos = await Promise.all(
     config.repos.map(async (repo) => {
-      const source = getRepoSourcePath(config.ghqRoot, repo);
+      const source = activeSource(config, repo);
       return {
         path: path.posix.join(repo.category, repo.name),
         repository: repoKey(repo),
+        ...(repo.usage && { usage: repo.usage }),
         description: await getRepoSummary(config, repo),
         instructions: await findInstructions(source),
       };
@@ -57,7 +58,9 @@ export async function formatAgentContext(config: GhqWsConfig) {
     `- Workspace root: \`${display(config.workspaceRoot)}\``,
     `- ghq root: \`${display(config.ghqRoot)}\``,
     "",
-    "Each path links to a separate Git checkout. Edits affect the original clone.",
+    config.taskName
+      ? "Work repositories use task worktrees. Reference links point to original checkouts."
+      : "Each path links to a separate Git checkout. Edits affect the original clone.",
     "Before editing, read the applicable repository instructions and check git status in that checkout.",
     "Run tests and review diffs separately in each affected repository.",
     "",
@@ -69,7 +72,9 @@ export async function formatAgentContext(config: GhqWsConfig) {
   ];
   for (const repo of repos) {
     lines.push(
-      display(`${repo.path}/ - ${repo.description} (${repo.repository})`),
+      display(
+        `${repo.path}/${repo.usage ? " [Usage: " + repo.usage + "]" : ""} - ${repo.description} (${repo.repository})`,
+      ),
     );
     if (repo.instructions.length)
       lines.push(`  Instructions: ${repo.instructions.join(", ")}`);
@@ -90,11 +95,20 @@ export async function generateAgentsMd(
     START_MARKER,
     "## ghq-sector",
     "",
-    "- Use `gsec context` (or `npx ghq-sector context`) in the config directory for repository roles and instruction files.",
+    config.taskName
+      ? `- Run \`gsec context --task ${config.taskName}\` in the config directory. Use \`--task ${config.taskName}\` for all catalog queries.`
+      : "- Use `gsec context` (or `npx ghq-sector context`) in the config directory for repository roles and instruction files.",
     ...(source
       ? [`- Config path relative to this workspace: \`${display(source)}\`.`]
       : []),
-    "- Edits through links change the original checkouts. Read each repository's instructions and check Git status before editing.",
+    ...(config.repos.some((repo) => repo.usage)
+      ? [
+          "- Filter explicit roles with `--usage work` or `--usage reference`. Do not edit reference repositories. Links remain writable.",
+        ]
+      : []),
+    config.taskName
+      ? "- Edit only the task worktrees. Read repository instructions and check Git status first."
+      : "- Edits through links change the original checkouts. Read each repository's instructions and check Git status before editing.",
     "- Test and review changes separately in each affected repository.",
     END_MARKER,
     "",
@@ -135,7 +149,7 @@ function replaceManagedSection(existing: string, section: string) {
 }
 
 async function getRepoSummary(config: GhqWsConfig, repo: GhqWsRepoConfig) {
-  const repoRoot = getRepoSourcePath(config.ghqRoot, repo);
+  const repoRoot = activeSource(config, repo);
   return (
     shortenSummary(repo.description ?? null, MAX_CONFIGURED_LENGTH) ??
     shortenSummary(await readPackageDescription(repoRoot)) ??

@@ -6,6 +6,7 @@ import { runClone } from "../commands/clone.js";
 import { runDoctor } from "../commands/doctor.js";
 import { runEdit } from "../commands/edit.js";
 import { runInit } from "../commands/init.js";
+import { runTask } from "../commands/task.js";
 import { runSync } from "../commands/sync.js";
 import { loadConfig } from "../config/load-config.js";
 
@@ -29,6 +30,22 @@ cli
     });
   });
 
+const reportError = (error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+};
+cli
+  .command(
+    "task <action> [name]",
+    "create <name>, list, status <name> or remove <name> [--yes] for task worktrees",
+  )
+  .option("--config <path>", "config file or directory containing it")
+  .option("--json", "print machine-readable results")
+  .option("--yes", "apply task removal after safety checks (default: preview)")
+  .action((action, name, options) =>
+    runTask(action, name, options).catch(reportError),
+  );
+
 for (const [op, args, help] of [
   ["index", "", "update the local repository catalog"],
   ["list", "", "list repositories in config order"],
@@ -42,14 +59,24 @@ for (const [op, args, help] of [
 ] as const) {
   const command = cli
     .command(op + args, help)
+    .option("--task <name>", "query an isolated task workspace")
     .option("--config <path>", "config file or directory containing it")
     .option("--json", "print machine-readable results");
   if (op === "index")
     command.option("--rebuild", "replace the index from scratch");
-  if (op !== "index" && op !== "context") {
+  if (op === "grep" || op === "search")
+    command.option(
+      "--limit <count>",
+      "maximum number of results across repositories",
+    );
+  if (op !== "index") {
     command
       .option("--refresh", "refresh the catalog before querying")
       .option("--category <name>", "filter by category")
+      .option(
+        "--usage <usage>",
+        "filter by editing guidance: work or reference",
+      )
       .option("--tag <name>", "filter by tag")
       .option("--language <name>", "filter by language")
       .option("--technology <name>", "filter by detected technology")
@@ -59,10 +86,6 @@ for (const [op, args, help] of [
         "agents-md, claude-md, readme, skills, ci or indexed file",
       );
   }
-  const reportError = (error: unknown) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
-  };
   if (args)
     command.action((term, options) =>
       runCatalog(op, term, options).catch(reportError),
