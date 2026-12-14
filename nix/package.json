@@ -2,6 +2,6 @@
   "name": "ghq-sector-nix",
   "private": true,
   "dependencies": {
-    "ghq-sector": "1.9.0"
+    "ghq-sector": "1.10.0"
   }
 }
