@@ -60,7 +60,7 @@ export async function runSync(
   const codeWorkspacePath = await generateCodeWorkspace(config);
   report?.("code-workspace", true);
   report?.("agents-summary", false);
-  const agentsMdPath = await generateAgentsMd(config);
+  const agentsMdPath = await generateAgentsMd(config, loaded.path);
   report?.("agents-summary", true);
 
   success(`synced workspace: ${result.workspaceRoot}`);

@@ -1,13 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  copyFile,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const { version, license, repository } = JSON.parse(
@@ -31,7 +24,17 @@ await writeFile(
     2,
   ) + "\n",
 );
-await copyFile("LICENSE", `${dir}/LICENSE`);
+const notices = [await readFile("LICENSE", "utf8")];
+for (const [name, file] of [
+  ["@lucide/svelte", "@lucide/svelte/LICENSE"],
+  ["svelte", "svelte/LICENSE.md"],
+  ["@jsrob/svelte-portal", "@jsrob/svelte-portal/LICENSE"],
+  ["@visual-json/core and @visual-json/svelte", "@visual-json/core/LICENSE"],
+]) {
+  const text = await readFile(`ui/node_modules/${file}`, "utf8");
+  notices.push(`${name}\n${text}`);
+}
+await writeFile(`${dir}/LICENSE`, notices.join("\n"));
 const files = {};
 for (const file of [
   "index.html",

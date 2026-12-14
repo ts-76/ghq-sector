@@ -64,7 +64,7 @@ the separate UI archive matches the CLI's integrity and file hashes. It then
 removes the temporary CLI tarball. It removes npm
 and OIDC credentials from the packaging subprocess environment and never calls
 a publish command. CI runs it with `--consumer` on the minimum supported Node.js
-version to install the tarball with strict engine checks and start the CLI.
+version to install the tarball offline with strict engine checks and start the CLI. The CLI bundles its runtime dependencies and their license notices.
 
 ## Stage a release
 

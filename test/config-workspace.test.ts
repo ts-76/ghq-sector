@@ -116,8 +116,7 @@ describe("config validation", () => {
 
     expect(repoDescription).toMatchObject({
       type: "string",
-      description:
-        "Optional short repository summary used first in generated AGENTS.md directory listings.",
+      description: "Optional repository summary shown by gsec context.",
     });
   });
 });
@@ -257,51 +256,30 @@ describe("AGENTS.md generation", () => {
     await writeFile(path.join(repoRoot, "package.json"), json);
     await writeFile(path.join(repoRoot, "README.md"), "# README summary\n");
 
-    const { generateAgentsMd } =
+    const { formatAgentContext } =
       await import("../src/workspace/generate-agents-md.js");
-    const agentsMdPath = await generateAgentsMd(config);
-    expect(await readFile(agentsMdPath, "utf8")).toContain(
+    expect(await formatAgentContext(config)).toContain(
       "projects/life/ - README summary",
     );
   });
 
-  it("creates AGENTS.md from config when missing", async () => {
+  it("keeps the instructions independent of the number of repositories", async () => {
     const root = await makeTempRoot();
     const config = createConfig(root);
-    await mkdir(path.join(config.ghqRoot, "github.com", "ts-76", "life"), {
-      recursive: true,
-    });
-    await mkdir(path.join(config.ghqRoot, "github.com", "ts-76", "dotfiles"), {
-      recursive: true,
-    });
-    await writeFile(
-      path.join(config.ghqRoot, "github.com", "ts-76", "life", "package.json"),
-      JSON.stringify({
-        description: "Personal knowledge and automation toolkit",
-      }),
-      "utf8",
-    );
-    await writeFile(
-      path.join(config.ghqRoot, "github.com", "ts-76", "dotfiles", "README.md"),
-      "# Dotfiles\n\nShell and editor settings.\n",
-      "utf8",
-    );
     const { generateAgentsMd } =
       await import("../src/workspace/generate-agents-md.js");
-
-    const agentsMdPath = await generateAgentsMd(config);
-    const content = await readFile(agentsMdPath, "utf8");
-
-    expect(agentsMdPath).toBe(path.join(config.workspaceRoot, "AGENTS.md"));
+    const source = path.join(root, "config files", "ghq-sector.config.yaml");
+    const file = await generateAgentsMd(config, source);
+    const content = await readFile(file, "utf8");
+    expect(file).toBe(path.join(config.workspaceRoot, "AGENTS.md"));
     expect(content).toContain("# AGENTS.md");
     expect(content).toContain("<!-- ghq-sector:start -->");
-    expect(content).toContain("projects/");
-    expect(content).toContain(
-      "projects/life/ - Personal knowledge and automa…",
-    );
-    expect(content).toContain("tools/");
-    expect(content).toContain("tools/dotfiles/ - Dotfiles");
-    expect(content).toContain("github.com/ts-76/life");
+    expect(content).toContain("gsec context");
+    expect(content).toContain(path.relative(config.workspaceRoot, source));
+    expect(content).not.toContain("projects/life");
+    config.repos = [];
+    await generateAgentsMd(config, source);
+    expect(await readFile(file, "utf8")).toBe(content);
   });
 
   it("updates only the managed block and removes entries no longer in config", async () => {
@@ -335,8 +313,8 @@ describe("AGENTS.md generation", () => {
 
     expect(content).toContain("Keep this.");
     expect(content).toContain("Keep this too.");
-    expect(content).toContain("projects/");
-    expect(content).toContain("projects/life/ - Life");
+    expect(content).toContain("gsec context");
+    expect(content).not.toContain("projects/life");
     expect(content).not.toContain("old/");
     expect(content).not.toContain("stale/");
     expect(content).not.toContain("tools/");
@@ -421,8 +399,8 @@ describe("AGENTS.md generation", () => {
 
     expect(content).toContain("Keep this.");
     expect(content).toContain("Keep this too.");
-    expect(content).toContain("projects/");
-    expect(content).toContain("projects/life/ - Life");
+    expect(content).toContain("gsec context");
+    expect(content).not.toContain("projects/life");
     expect(content).not.toContain("old/");
     expect(content).not.toContain("stale/");
   });

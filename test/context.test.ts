@@ -3,10 +3,13 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
-import { generateAgentsMd } from "../src/workspace/generate-agents-md.js";
+import {
+  formatAgentContext,
+  generateAgentsMd,
+} from "../src/workspace/generate-agents-md.js";
 import { createConfig, makeTempRoot } from "./helpers.js";
 
-it("prints the same context as sync without creating the workspace or running hooks", async () => {
+it("prints repository details on demand without creating the workspace or running hooks", async () => {
   const root = await makeTempRoot();
   const config = createConfig(root);
   const repo = path.join(config.ghqRoot, "github.com", "ts-76", "life");
@@ -59,18 +62,22 @@ it("prints the same context as sync without creating the workspace or running ho
     "ghq",
     "ghq-sector.config.json",
   ]);
-  expect(await readFile(await generateAgentsMd(config), "utf8")).toBe(
-    "# AGENTS.md\n\n" + markdown,
-  );
+  const instructions = await readFile(await generateAgentsMd(config), "utf8");
+  expect(instructions).toContain("gsec context");
+  expect(instructions).not.toContain(config.repos[0].description);
+  expect(markdown).toContain(config.repos[0].description);
 });
 
-it("keeps metadata inside the generated block across repeated syncs", async () => {
+it("keeps untrusted metadata out of instructions and escapes the context map", async () => {
   const config = createConfig(await makeTempRoot());
   config.repos[0].description = "api\n```\n<!-- ghq-sector:end -->";
   const file = await generateAgentsMd(config);
   const first = await readFile(file, "utf8");
   expect(first.match(/<!-- ghq-sector:end -->/g)).toHaveLength(1);
-  expect(first.match(/```/g)).toHaveLength(2);
+  expect(first).not.toContain("api");
+  const map = await formatAgentContext(config);
+  expect(map.match(/```/g)).toHaveLength(2);
+  expect(map).not.toContain("<!-- ghq-sector:end -->");
   await writeFile(file, first + "\nTeam rules\n");
   await generateAgentsMd(config);
   expect(await readFile(file, "utf8")).toBe(first + "\nTeam rules\n");

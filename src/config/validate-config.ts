@@ -30,28 +30,36 @@ export function validateConfigConsistency(config: GhqWsConfig) {
 }
 
 function sanitizeConfigInput(input: unknown) {
-  return sanitizeWrappedStringsDeep(input);
+  return sanitizeWrappedStringsDeep(input, new WeakMap());
 }
 
-function sanitizeWrappedStringsDeep(input: unknown): unknown {
+function sanitizeWrappedStringsDeep(
+  input: unknown,
+  seen: WeakMap<object, unknown>,
+): unknown {
   if (typeof input === "string") {
     return sanitizeWrappedString(input);
   }
 
-  if (Array.isArray(input)) {
-    return input.map((item) => sanitizeWrappedStringsDeep(item));
-  }
+  if (!input || typeof input !== "object") return input;
 
-  if (!input || typeof input !== "object") {
-    return input;
+  // YAML aliases can share subtrees. Never expand a shared tree repeatedly.
+  if (seen.has(input)) {
+    const result = seen.get(input);
+    if (result === undefined) throw new Error("Circular config reference");
+    return result;
   }
-
-  return Object.fromEntries(
-    Object.entries(input).map(([key, value]) => [
-      key,
-      sanitizeWrappedStringsDeep(value),
-    ]),
-  );
+  seen.set(input, undefined);
+  const result = Array.isArray(input)
+    ? input.map((item) => sanitizeWrappedStringsDeep(item, seen))
+    : Object.fromEntries(
+        Object.entries(input).map(([key, value]) => [
+          key,
+          sanitizeWrappedStringsDeep(value, seen),
+        ]),
+      );
+  seen.set(input, result);
+  return result;
 }
 
 function sanitizeWrappedString(value: unknown) {

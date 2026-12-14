@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import YAML from "yaml";
+import { load } from "js-yaml";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
 import { isNodeErrorCode } from "../shared/node-error.js";
 import { getRepoSourcePath } from "../shared/repo-paths.js";
@@ -324,7 +324,7 @@ function parseSkillFrontmatter(content: string): {
 
   const rawFrontmatter = normalized.slice(4, endIndex);
   try {
-    const parsed = YAML.parse(rawFrontmatter);
+    const parsed = load(rawFrontmatter, { maxAliases: 100 });
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return {
         frontmatter: {},
@@ -334,9 +334,12 @@ function parseSkillFrontmatter(content: string): {
 
     return {
       frontmatter: {
-        name: typeof parsed.name === "string" ? parsed.name : undefined,
+        name:
+          "name" in parsed && typeof parsed.name === "string"
+            ? parsed.name
+            : undefined,
         description:
-          typeof parsed.description === "string"
+          "description" in parsed && typeof parsed.description === "string"
             ? parsed.description
             : undefined,
       },

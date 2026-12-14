@@ -111,7 +111,7 @@ export async function runClone(
     path.dirname(options.configPath),
   );
   const codeWorkspacePath = await generateCodeWorkspace(nextConfig);
-  const agentsMdPath = await generateAgentsMd(nextConfig);
+  const agentsMdPath = await generateAgentsMd(nextConfig, options.configPath);
 
   info(`cloned repository: ${repositoryPath}`);
   info(`linked repos: ${syncResult.linked.length}`);

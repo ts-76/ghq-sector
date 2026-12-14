@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { parse as parseToml } from "smol-toml";
-import YAML from "yaml";
+import { load } from "js-yaml";
 import type { GhqWsRepoConfig } from "../config/schema.js";
 import { extractReadmeSummary } from "../workspace/generate-agents-md.js";
 import { statIfPresent } from "../workspace/safe-links.js";
@@ -273,9 +273,11 @@ export async function inspectRepository(
     let pnpm: unknown;
     if (readable.has("pnpm-workspace.yaml")) {
       try {
-        pnpm = YAML.parse(await read("pnpm-workspace.yaml"), {
-          maxAliasCount: 0,
-        })?.packages;
+        const parsed = load(await read("pnpm-workspace.yaml"), {
+          maxAliases: 0,
+        });
+        if (parsed && typeof parsed === "object" && "packages" in parsed)
+          pnpm = parsed.packages;
       } catch {
         warnings.push("Invalid pnpm-workspace.yaml");
       }
