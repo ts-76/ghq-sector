@@ -22,6 +22,15 @@ async function findInstructions(repoRoot: string) {
   return files;
 }
 
+export function referenceMetadata(
+  repo: Pick<GhqWsRepoConfig, "referenceReason" | "sourceOfTruthFor">,
+) {
+  return {
+    ...(repo.referenceReason && { referenceReason: repo.referenceReason }),
+    ...(repo.sourceOfTruthFor && { sourceOfTruthFor: repo.sourceOfTruthFor }),
+  };
+}
+
 export async function buildAgentContext(config: GhqWsConfig) {
   const repos = await Promise.all(
     config.repos.map(async (repo) => {
@@ -30,12 +39,14 @@ export async function buildAgentContext(config: GhqWsConfig) {
         path: path.posix.join(repo.category, repo.name),
         repository: repoKey(repo),
         ...(repo.usage && { usage: repo.usage }),
+        ...referenceMetadata(repo),
         description: await getRepoSummary(config, repo),
         instructions: await findInstructions(source),
       };
     }),
   );
   return {
+    ...(config.taskName && { task: config.taskName }),
     workspaceRoot: config.workspaceRoot,
     ghqRoot: config.ghqRoot,
     repos,
@@ -53,7 +64,9 @@ function display(value: string) {
 export async function formatAgentContext(config: GhqWsConfig) {
   const { repos } = await buildAgentContext(config);
   const lines = [
-    "## ghq-sector workspace",
+    config.taskName
+      ? "## ghq-sector task: " + config.taskName
+      : "## ghq-sector workspace",
     "",
     `- Workspace root: \`${display(config.workspaceRoot)}\``,
     `- ghq root: \`${display(config.ghqRoot)}\``,
@@ -76,6 +89,10 @@ export async function formatAgentContext(config: GhqWsConfig) {
         `${repo.path}/${repo.usage ? " [Usage: " + repo.usage + "]" : ""} - ${repo.description} (${repo.repository})`,
       ),
     );
+    if (repo.sourceOfTruthFor)
+      lines.push("  Source of truth for: " + display(repo.sourceOfTruthFor));
+    if (repo.referenceReason)
+      lines.push("  Reference reason: " + display(repo.referenceReason));
     if (repo.instructions.length)
       lines.push(`  Instructions: ${repo.instructions.join(", ")}`);
   }
@@ -96,18 +113,18 @@ export async function generateAgentsMd(
     "## ghq-sector",
     "",
     config.taskName
-      ? `- Run \`gsec context --task ${config.taskName}\` in the config directory. Use \`--task ${config.taskName}\` for all catalog queries.`
+      ? "- Run `gsec context` here. Run `gsec task check` before finishing."
       : "- Use `gsec context` (or `npx ghq-sector context`) in the config directory for repository roles and instruction files.",
-    ...(source
+    ...(source && !config.taskName
       ? [`- Config path relative to this workspace: \`${display(source)}\`.`]
       : []),
-    ...(config.repos.some((repo) => repo.usage)
+    ...(!config.taskName && config.repos.some((repo) => repo.usage)
       ? [
           "- Filter explicit roles with `--usage work` or `--usage reference`. Do not edit reference repositories. Links remain writable.",
         ]
       : []),
     config.taskName
-      ? "- Edit only the task worktrees. Read repository instructions and check Git status first."
+      ? "- Edit only work entries. Reference links are shared. Read repository instructions and check Git status first."
       : "- Edits through links change the original checkouts. Read each repository's instructions and check Git status before editing.",
     "- Test and review changes separately in each affected repository.",
     END_MARKER,

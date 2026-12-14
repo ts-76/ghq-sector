@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { CONFIG_CANDIDATES } from "../config/load-config.js";
 import { indexPath, refreshCatalog } from "../catalog/store.js";
 import { statIfPresent } from "../workspace/safe-links.js";
 import { normalizePortableConfig } from "../config/machine-paths.js";
@@ -27,6 +28,14 @@ export interface InitOptions {
 }
 
 export async function runInit(options: InitOptions) {
+  for (const file of CONFIG_CANDIDATES) {
+    if (await statIfPresent(path.resolve(file)))
+      throw new Error(
+        "Config already exists: " +
+          file +
+          ". Use ghq-sector discover --json or ghq-sector edit.",
+      );
+  }
   const ghqRoot = expandHome(
     options.ghqRoot ??
       (options.yes
@@ -66,7 +75,10 @@ export async function runInit(options: InitOptions) {
     await mkdir(path.join(workspaceRoot, category), { recursive: true });
   }
 
-  await writeFile(configPath, serializeConfig(config, format), "utf8");
+  await writeFile(configPath, serializeConfig(config, format), {
+    encoding: "utf8",
+    flag: "wx",
+  });
   const copiedResources = await copyResources(runtimeConfig, process.cwd());
   const codeWorkspacePath = await generateCodeWorkspace(runtimeConfig);
   await runHooks(runtimeConfig.hooks?.afterInit, {
@@ -90,6 +102,9 @@ export async function runInit(options: InitOptions) {
     info(`generated code workspace: ${codeWorkspacePath}`);
   }
 
+  info(
+    "Next: run ghq-sector discover --json and ask your agent to propose a config diff for your task.",
+  );
   if (!options.yes) {
     const openEditor = await prompt("open config editor now? (y/N)", "N");
     if (["y", "yes"].includes(openEditor.trim().toLowerCase())) {

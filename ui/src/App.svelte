@@ -823,7 +823,12 @@ function editDefault(field: "provider" | "category", text: string) {
 
 function editRepoChoice(
   index: number,
-  field: "provider" | "category" | "usage",
+  field:
+    | "provider"
+    | "category"
+    | "usage"
+    | "referenceReason"
+    | "sourceOfTruthFor",
   text: string,
 ) {
   if (!draftObjectReady || loading || saving || applying) return;
@@ -833,7 +838,7 @@ function editRepoChoice(
   const repo = repos[index];
   if (!repo || typeof repo !== "object" || Array.isArray(repo)) return;
   const next = { ...repo, [field]: text };
-  if (field === "usage" && !text) delete next.usage;
+  if (field !== "provider" && field !== "category" && !text) delete next[field];
   repos[index] = next;
   editVisual({ ...config, repos } as JsonValue);
 }
@@ -1246,6 +1251,38 @@ function defaultText(field: "provider" | "category") {
                 <option value="work">Work</option>
                 <option value="reference">Reference (still writable)</option>
               </select>
+            </label>
+            <label class="field-label">
+              <span>Source of truth for</span>
+              <input
+                aria-label={`Repository ${index + 1} source of truth for`}
+                value={typeof repo.sourceOfTruthFor === "string"
+                  ? repo.sourceOfTruthFor
+                  : ""}
+                oninput={(event) =>
+                  editRepoChoice(
+                    index,
+                    "sourceOfTruthFor",
+                    event.currentTarget.value,
+                  )}
+                disabled={loading || saving || applying}
+              />
+            </label>
+            <label class="field-label">
+              <span>Reference reason</span>
+              <input
+                aria-label={`Repository ${index + 1} reference reason`}
+                value={typeof repo.referenceReason === "string"
+                  ? repo.referenceReason
+                  : ""}
+                oninput={(event) =>
+                  editRepoChoice(
+                    index,
+                    "referenceReason",
+                    event.currentTarget.value,
+                  )}
+                disabled={loading || saving || applying}
+              />
             </label>
           </fieldset>
         {/each}

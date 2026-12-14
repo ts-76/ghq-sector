@@ -8,10 +8,10 @@ import {
   type Filters,
 } from "../catalog/query.js";
 import { loadCatalog, refreshCatalog } from "../catalog/store.js";
-import { loadConfig } from "../config/load-config.js";
-import { resolveConfigForCurrentMachine } from "../config/machine-paths.js";
+import { resolveTaskContext } from "./task-context.js";
 import {
   buildAgentContext,
+  referenceMetadata,
   formatAgentContext,
 } from "../workspace/generate-agents-md.js";
 
@@ -46,10 +46,8 @@ export async function runCatalog(
       !/^\d+$/.test(String(options.limit)))
   )
     throw new Error("--limit must be a positive integer");
-  const loaded = await loadConfig(options.config);
-  const base = await resolveConfigForCurrentMachine(loaded.config);
-  const config =
-    options.task === undefined ? base : await loadTask(base, options.task);
+  const { base, task } = await resolveTaskContext(options.config, options.task);
+  const config = task === undefined ? base : await loadTask(base, task);
   const print = (data: unknown, text: string) =>
     process.stdout.write(
       options.json ? JSON.stringify(data, null, 2) + "\n" : text,
@@ -99,6 +97,7 @@ export async function runCatalog(
   // Editing guidance always comes from config, even with an existing index.
   const repositories = catalog.repositories.map((entry, i) => ({
     ...entry,
+    ...referenceMetadata(config.repos[i]),
     ...(config.repos[i].usage && { usage: config.repos[i].usage }),
   }));
   const selected = () =>
@@ -157,6 +156,7 @@ export async function runCatalog(
         name: r.name,
         category: r.category,
         ...(r.usage && { usage: r.usage }),
+        ...referenceMetadata(r),
         tags: r.tags,
         description: r.description,
         status: r.status,
@@ -178,6 +178,8 @@ export async function runCatalog(
             r.path,
             r.usage && "usage: " + r.usage,
             r.description,
+            r.sourceOfTruthFor && "source of truth for: " + r.sourceOfTruthFor,
+            r.referenceReason && "reference reason: " + r.referenceReason,
             r.tags.map((t) => "#" + t).join(" "),
             r.status === "linked" ? "" : r.status,
             r.reasons?.length ? "match: " + r.reasons.join(", ") : "",

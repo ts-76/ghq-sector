@@ -146,3 +146,23 @@ it.skipIf(spawnSync("rg", ["--version"]).status !== 0)(
   },
   15000,
 );
+
+it("keeps authoritative topics and reference reasons in live context and outside generated instructions", async () => {
+  const { config, save, run } = await setup();
+  await run("index");
+  config.repos[1].sourceOfTruthFor = "API v2";
+  config.repos[1].referenceReason = "Contract\n```";
+  await save();
+  const text = (await run("context")).stdout;
+  expect(text).toContain("Source of truth for: API v2");
+  expect(text).toContain("Reference reason: Contract &#96;");
+  expect(
+    JSON.parse((await run("context", "dotfiles", "--json")).stdout),
+  ).toMatchObject({
+    sourceOfTruthFor: "API v2",
+    referenceReason: "Contract\n```",
+  });
+  expect(await readFile(await generateAgentsMd(config), "utf8")).not.toContain(
+    "API v2",
+  );
+});

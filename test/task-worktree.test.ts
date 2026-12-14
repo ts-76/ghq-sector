@@ -13,6 +13,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { createConfig, makeTempRoot } from "./helpers.js";
 import {
+  checkTask,
   createTask,
   removeTask,
   listTasks,
@@ -80,7 +81,7 @@ async function fixture() {
     if (result.status === 0)
       await symlink(result.stdout.trim(), path.join(bin, tool));
   }
-  const cli = async (...args: string[]) =>
+  const at = async (cwd: string, ...args: string[]) =>
     JSON.parse(
       (
         await promisify(execFile)(
@@ -92,11 +93,19 @@ async function fixture() {
             ...args,
             "--json",
           ],
-          { cwd: root, env: { ...env, PATH: bin } },
+          { cwd, env: { ...env, PATH: bin } },
         )
       ).stdout,
     );
-  return { config, file, git, sources, cli, root };
+  return {
+    config,
+    file,
+    git,
+    sources,
+    at,
+    cli: (...args: string[]) => at(root, ...args),
+    root,
+  };
 }
 
 it("creates isolated worktrees from HEAD, links references and routes catalog commands", async () => {
@@ -115,7 +124,7 @@ it("creates isolated worktrees from HEAD, links references and routes catalog co
   ]);
   expect(
     await readFile(path.join(one.workspaceRoot, "AGENTS.md"), "utf8"),
-  ).toContain("gsec context --task one");
+  ).toContain("Run `gsec context` here");
   const first = path.join(one.workspaceRoot, "projects/shop");
   const second = path.join(two.workspaceRoot, "projects/shop");
   expect(await realpath(path.join(one.workspaceRoot, "projects/archive"))).toBe(
@@ -337,4 +346,232 @@ it("preflights every repo including ignored files, hidden edits, locks and unmer
   git(ui, "merge", "--ff-only", "task/safe");
   expect((await remove()).removed).toBe(true);
   expect(await readFile(path.join(ui, "source"), "utf8")).toBe("edited");
+}, 30000);
+
+it("persists a subset for all operations and infers the task inside nested work directories", async () => {
+  const {
+    at,
+    cli,
+    git,
+    sources: [shop, ui],
+    file,
+  } = await fixture();
+  const { workspaceRoot } = await cli(
+    "task",
+    "create",
+    "subset",
+    "--work",
+    "projects/shop",
+    "--reference",
+    "archive,example.org/demo/unknown",
+  );
+  const nested = path.join(workspaceRoot, "projects/shop/lib");
+  await mkdir(nested);
+  await writeFile(path.join(nested, "ghq-sector.config.json"), "{}");
+  const context = await at(nested, "context");
+  expect(context.task).toBe("subset");
+  expect(context.repos.map((r: { path: string }) => r.path)).toEqual([
+    "projects/shop",
+    "projects/archive",
+    "projects/unknown",
+  ]);
+  expect(await cli("context", "--task", "subset")).toEqual(context);
+  expect(await at(workspaceRoot, "task", "status")).toMatchObject({
+    name: "subset",
+  });
+  expect(await at(nested, "index")).toMatchObject({ total: 3 });
+  expect(await at(nested, "list")).toHaveLength(3);
+  expect(await at(nested, "search", "shop")).toHaveLength(1);
+  if (spawnSync("rg", ["--version"]).status === 0)
+    expect(
+      (await at(nested, "grep", "committed", "--usage", "work")).hits,
+    ).toHaveLength(1);
+  await expect(at(nested, "context", "--task", "other")).rejects.toThrow(
+    "Conflicting task",
+  );
+  expect(git(ui, "branch", "--list", "task/subset")).toBe("");
+  await unlink(path.join(nested, "ghq-sector.config.json"));
+  expect((await cli("task", "remove", "subset")).worktrees).toEqual([
+    "projects/shop",
+  ]);
+  const manifest = path.join(workspaceRoot, "task.json");
+  const data = JSON.parse(await readFile(manifest, "utf8"));
+  delete data.configPath;
+  await writeFile(manifest, JSON.stringify(data));
+  await expect(at(nested, "context")).rejects.toThrow("no config path");
+  expect(await at(nested, "context", "--config", file)).toEqual(context);
+  await writeFile(
+    manifest,
+    JSON.stringify({ ...data, selection: { work: ["ui"], reference: [] } }),
+  );
+  await expect(cli("task", "remove", "subset", "--yes")).rejects.toThrow(
+    "scope differs",
+  );
+  expect(git(shop, "worktree", "list")).toContain("task/subset");
+  await writeFile(manifest, JSON.stringify(data));
+  expect((await cli("task", "remove", "subset", "--yes")).removed).toBe(true);
+}, 30000);
+
+it("fails closed before creating a branch on invalid or ambiguous selections", async () => {
+  const {
+    config,
+    cli,
+    file,
+    git,
+    sources: [shop],
+  } = await fixture();
+  for (const args of [
+    ["--reference", "archive"],
+    ["--work", "shop,"],
+    ["--work", "archive"],
+    ["--work", "shop,missing"],
+    ["--work", "shop", "--reference", "projects/shop"],
+  ]) {
+    await expect(cli("task", "create", "bad", ...args)).rejects.toThrow();
+  }
+  await expect(cli("task", "list", "--work", "shop")).rejects.toThrow(
+    "only for task create",
+  );
+  config.repos.push({ ...config.repos[0], category: "tools", owner: "other" });
+  await expect(
+    createTask(config, "bad", file, { work: ["shop"], reference: [] }),
+  ).rejects.toThrow("Ambiguous");
+  expect(git(shop, "branch", "--list", "task/bad")).toBe("");
+  expect(await listTasks(config)).toEqual([]);
+}, 15000);
+
+it("checks explicit targets against creation HEAD and detects subsequent changes even in dirty originals", async () => {
+  const {
+    config,
+    cli,
+    at,
+    git,
+    sources: [shop, , archive],
+  } = await fixture();
+  const notes = path.join(archive, "notes");
+  await writeFile(notes, "draft");
+  await writeFile(path.join(shop, "source"), "wip");
+  const { workspaceRoot } = await cli(
+    "task",
+    "create",
+    "verify",
+    "--work",
+    "shop,ui",
+    "--reference",
+    "archive",
+  );
+  const dir = path.join(workspaceRoot, "projects/shop");
+  await expect(at(workspaceRoot, "task", "check")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("Missing expected changes: projects/ui"),
+  });
+  await writeFile(path.join(dir, "source"), "new");
+  git(dir, "add", "source");
+  git(
+    dir,
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.org",
+    "commit",
+    "-qm",
+    "test",
+  );
+  expect(
+    await cli("task", "check", "verify", "--expect", "shop"),
+  ).toMatchObject({ ok: true });
+  const uiDir = path.join(workspaceRoot, "projects/ui");
+  const staged = path.join(uiDir, "source");
+  const original = await readFile(staged);
+  await writeFile(staged, "staged only");
+  git(uiDir, "add", "source");
+  await writeFile(staged, original);
+  expect((await checkTask(config, "verify", ["shop"])).issues).toEqual([
+    "Unexpected changes: projects/ui",
+  ]);
+  git(uiDir, "restore", "--staged", "source");
+  await writeFile(path.join(workspaceRoot, "projects/ui/new file"), "added");
+  expect(await at(workspaceRoot, "task", "check")).toMatchObject({
+    ok: true,
+    repos: [
+      { files: ["source"] },
+      { files: ["new file"] },
+      { sourceChanged: false },
+    ],
+  });
+  expect((await checkTask(config, "verify", ["shop"])).issues).toEqual([
+    "Unexpected changes: projects/ui",
+  ]);
+  await writeFile(notes, "other");
+  await writeFile(path.join(shop, "source"), "new wip");
+  const result = await checkTask(config, "verify");
+  expect(result.issues).toEqual([
+    "Original checkout changed: projects/shop",
+    "Reference changed: projects/archive",
+  ]);
+  await expect(
+    at(workspaceRoot, "task", "check", "--expect", "archive"),
+  ).rejects.toThrow("not a worktree");
+  expect(await readFile(notes, "utf8")).toBe("other");
+}, 30000);
+
+it("does not pass missing snapshots or conflicting source declarations", async () => {
+  const { config, file } = await fixture();
+  const { workspaceRoot } = await createTask(config, "legacy", file);
+  expect((await checkTask(config, "legacy")).ok).toBe(true);
+  config.repos[0].sourceOfTruthFor = "Receipts";
+  config.repos[2].sourceOfTruthFor = "receipts";
+  expect((await checkTask(config, "legacy")).issues[0]).toContain(
+    "Conflicting sources",
+  );
+  const manifest = path.join(workspaceRoot, "task.json");
+  const state = JSON.parse(await readFile(manifest, "utf8"));
+  delete state.sourceStates;
+  await writeFile(manifest, JSON.stringify(state));
+  expect((await checkTask(config, "legacy")).issues).toContain(
+    "Missing creation snapshot: projects/archive",
+  );
+  expect((await taskStatus(config, "legacy")).repos).toHaveLength(3);
+}, 15000);
+
+it("keeps creation order and source snapshots when config changes order or gains a repo", async () => {
+  const {
+    config,
+    file,
+    cli,
+    sources: [shop, , archive],
+  } = await fixture();
+  const { workspaceRoot } = await cli("task", "create", "stable");
+  await writeFile(path.join(archive, "new"), "external");
+  config.repos.reverse();
+  config.repos.unshift({ ...config.repos[0], name: "later", usage: "work" });
+  await writeFile(file, JSON.stringify(config));
+  expect(
+    (await cli("context", "--task", "stable")).repos.map(
+      (r: { path: string }) => r.path,
+    ),
+  ).toEqual(["projects/shop", "projects/ui", "projects/archive"]);
+  expect((await checkTask(config, "stable")).issues).toEqual([
+    "Reference changed: projects/archive",
+  ]);
+  await unlink(path.join(archive, "new"));
+  expect((await cli("task", "check", "stable")).ok).toBe(true);
+  expect(await cli("task", "list", "--stale")).toEqual([]);
+  const preview = await cli("task", "prune", "--dry-run", "--days", "0");
+  expect(preview).toMatchObject({
+    dryRun: true,
+    tasks: [{ name: "stable", removable: true, merged: true }],
+  });
+  expect(await realpath(path.join(workspaceRoot, "projects/shop"))).not.toBe(
+    shop,
+  );
+  await writeFile(path.join(workspaceRoot, "projects/shop/active"), "keep");
+  expect(await cli("task", "list", "--stale", "--days", "0")).toMatchObject([
+    { name: "stable", removable: false },
+  ]);
+  await expect(cli("task", "prune", "--yes")).rejects.toThrow();
+  await unlink(path.join(workspaceRoot, "projects/shop/active"));
+  const removed = await cli("task", "remove", "stable", "--yes");
+  const after = await cli("task", "prune", "--dry-run", "--days", "0");
+  expect(after.archives[0].path).toBe(path.dirname(removed.archive));
 }, 30000);

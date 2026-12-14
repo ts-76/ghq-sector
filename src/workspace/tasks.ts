@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { git } from "./task-git.js";
+import { sourceFingerprint, checkTaskState } from "./task-check.js";
 import {
   mkdir,
   mkdtemp,
@@ -11,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
+
 import { hash } from "../catalog/metadata.js";
 import { checkedSource } from "../catalog/store.js";
 import type { GhqWsConfig } from "../config/schema.js";
@@ -29,44 +30,50 @@ import {
   withWorkspaceSyncLease,
 } from "./safe-links.js";
 
-const run = promisify(execFile);
+import { selectTaskRepos, type TaskSelection } from "./task-selection.js";
+
 const tasksRoot = (base: GhqWsConfig) =>
   path.resolve(base.workspaceRoot, ".ghq-sector", "tasks");
 const validName = (name: string) =>
   typeof name === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(name);
 const branchFor = (name: string) => "task/" + name;
 
-async function git(cwd: string, ...args: string[]) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
-  );
-  const { stdout } = await run(
-    "git",
-    [
-      "--no-optional-locks",
-      "-c",
-      "core.hooksPath=/dev/null",
-      "-c",
-      "core.fsmonitor=false",
-      ...args,
-    ],
-    {
-      cwd,
-      env: { ...env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
-      timeout: 60000,
-      maxBuffer: 8 * 1024 * 1024,
-    },
-  );
-  return stdout.trimEnd();
-}
-
-function scope(base: GhqWsConfig, name: string) {
+function taskPaths(base: GhqWsConfig, name: string) {
   if (!validName(name))
     throw new Error(
       "Invalid task name. Use 1-64 letters, digits, hyphens or underscores, starting with a letter or digit.",
     );
   const workspaceRoot = path.join(tasksRoot(base), name);
-  const repos = base.repos.filter((r) => r.usage !== undefined);
+  return { workspaceRoot, file: path.join(workspaceRoot, "task.json") };
+}
+function scope(
+  base: GhqWsConfig,
+  name: string,
+  selection?: TaskSelection,
+  order?: string[],
+) {
+  const { workspaceRoot } = taskPaths(base, name);
+  const selected = selectTaskRepos(base, selection);
+  // Creation order also indexes heads and sourceStates in existing task files.
+  const byPath = new Map<string, (typeof selected)[number] | null>();
+  for (const repo of selected) {
+    const key = repo.category + "/" + repo.name;
+    byPath.set(key, byPath.has(key) ? null : repo);
+  }
+  const repos = order
+    ? order.map((key) => {
+        const repo = byPath.get(key);
+        if (!repo)
+          throw new Error(
+            "Task scope differs from current config: " +
+              key +
+              ". Restore the original entry before continuing.",
+          );
+        return repo;
+      })
+    : selected;
+  if (order && selection && order.length !== selected.length)
+    throw new Error("Task scope differs from current config: " + name);
   const entries = repos.map((repo) => {
     for (const part of [repo.provider, repo.owner, repo.category, repo.name]) {
       if (
@@ -114,7 +121,7 @@ async function worktrees(source: string) {
     .map((block) => block.split("\0"));
 }
 
-async function verifyCheckout(dir: string) {
+export async function verifyCheckout(dir: string) {
   const marker = await statIfPresent(path.join(dir, ".git"));
   if (
     !marker ||
@@ -128,8 +135,13 @@ export async function createTask(
   base: GhqWsConfig,
   name: string,
   configPath: string,
+  selection?: TaskSelection,
 ) {
-  const { config, entries, scopeHash, workspaceRoot, file } = scope(base, name);
+  const { config, entries, scopeHash, workspaceRoot, file } = scope(
+    base,
+    name,
+    selection,
+  );
   if (!entries.some((e) => e.usage === "work"))
     throw new Error("Task requires at least one repository with usage: work");
   return withWorkspaceSyncLease(base.workspaceRoot, async () => {
@@ -145,6 +157,7 @@ export async function createTask(
       name,
     );
     const heads: string[] = [];
+    const sourceStates: string[] = [];
     // Complete every preflight before creating any branch.
     for (const [i, entry] of entries.entries()) {
       const source = await checkedSource(base, config.repos[i]);
@@ -170,6 +183,7 @@ export async function createTask(
         throw new Error("Duplicate task repository: " + entry.path);
       commonDirs.add(common);
       heads.push(await git(source, "rev-parse", "--verify", "HEAD^{commit}"));
+      sourceStates.push(await sourceFingerprint(source));
       if (entry.usage === "work") {
         const target = path.join(canonicalRoot, entry.path);
         if (
@@ -208,8 +222,18 @@ export async function createTask(
       const temp = path.join(workspaceRoot, "task.tmp");
       await writeFile(
         temp,
-        JSON.stringify({ name, scopeHash, branch, heads, completed, ready }) +
-          "\n",
+        JSON.stringify({
+          name,
+          scopeHash,
+          branch,
+          heads,
+          sourceStates,
+          completed,
+          ready,
+          selection,
+          configPath: path.resolve(configPath),
+          configCwd: process.cwd(),
+        }) + "\n",
         { flag: "wx", mode: 0o600 },
       );
       await rename(temp, file);
@@ -276,12 +300,24 @@ async function inspectTask(
   includeStatus: boolean,
   removing = false,
 ) {
-  const { config, entries, scopeHash, file, workspaceRoot } = scope(base, name);
+  const { file, workspaceRoot } = taskPaths(base, name);
   await assertMetadataFile(base.workspaceRoot, file);
   if (!(await statIfPresent(file))) throw new Error("Unknown task: " + name);
   const record = JSON.parse(await readFile(file, "utf8"));
+  if (record?.ready === true && !Array.isArray(record.completed))
+    throw new Error("Invalid task manifest: " + file);
+  const { config, entries, scopeHash } = scope(
+    base,
+    name,
+    record?.selection,
+    record?.ready === true ? record.completed : undefined,
+  );
   if (record?.name !== name || record.scopeHash !== scopeHash)
-    throw new Error("Task scope differs from current config: " + name);
+    throw new Error(
+      "Task scope differs from current config: " +
+        name +
+        ". Restore original paths and roles or pass --config with the original configuration.",
+    );
   if (record.ready !== true)
     throw new Error(
       "Incomplete task. Inspect " + file + " and git worktree list.",
@@ -341,7 +377,12 @@ async function inspectTask(
       });
     }
   }
-  return { config, record, status: { name, branch, workspaceRoot, repos } };
+  return {
+    config,
+    record,
+    entries,
+    status: { name, branch, workspaceRoot, repos },
+  };
 }
 
 export async function loadTask(base: GhqWsConfig, name: string) {
@@ -349,6 +390,15 @@ export async function loadTask(base: GhqWsConfig, name: string) {
 }
 export async function taskStatus(base: GhqWsConfig, name: string) {
   return (await inspectTask(base, name, true)).status;
+}
+
+export async function checkTask(
+  base: GhqWsConfig,
+  name: string,
+  expect?: string[],
+) {
+  const { config, record, entries } = await inspectTask(base, name, false);
+  return checkTaskState(config, entries, record, expect);
 }
 
 type TaskEntry = ReturnType<typeof scope>["entries"][number];
@@ -430,17 +480,8 @@ export async function removeTask(
   name: string,
   apply = false,
 ) {
-  const { workspaceRoot, entries, file } = scope(base, name);
+  const { workspaceRoot, file } = taskPaths(base, name);
   const branch = branchFor(name);
-  const work = entries.filter((e) => e.usage === "work");
-  const links = entries.filter((e) => e.usage === "reference");
-  const plan = {
-    name,
-    workspaceRoot,
-    branch,
-    worktrees: work.map((e) => e.path),
-    links: links.map((e) => e.path),
-  };
   return withWorkspaceSyncLease(base.workspaceRoot, async () => {
     await assertMetadataFile(base.workspaceRoot, file);
     if (!(await statIfPresent(file))) throw new Error("Unknown task: " + name);
@@ -450,54 +491,153 @@ export async function removeTask(
       "removed-tasks",
     );
     await assertDirectory(base.workspaceRoot, archiveRoot);
-    const archive = await withWorkspaceSyncLease(workspaceRoot, async () => {
-      // Validate the whole set before touching even the first checkout.
-      const { record } = await inspectTask(base, name, false, true);
-      if (!apply) return null;
-      await mkdir(archiveRoot, { recursive: true, mode: 0o700 });
-      const archiveDir = await mkdtemp(path.join(archiveRoot, name + "-"));
-      const temp = path.join(workspaceRoot, "task.tmp");
-      await writeFile(
-        temp,
-        JSON.stringify({ ...record, ready: false, removing: true }) + "\n",
-        { flag: "wx", mode: 0o600 },
-      );
-      await rename(temp, file);
-      try {
-        for (const e of work) {
-          await assertDirectory(base.workspaceRoot, e.destinationPath);
-          await checkRemoval(e, branch);
-          await git(
-            e.sourcePath,
-            "worktree",
-            "remove",
-            "--",
-            e.destinationPath,
+    const { archive, plan } = await withWorkspaceSyncLease(
+      workspaceRoot,
+      async () => {
+        // Validate the whole set before touching even the first checkout.
+        const { record, entries } = await inspectTask(base, name, false, true);
+        const work = entries.filter((e) => e.usage === "work");
+        const links = entries.filter((e) => e.usage === "reference");
+        const plan = {
+          name,
+          workspaceRoot,
+          branch,
+          worktrees: work.map((e) => e.path),
+          links: links.map((e) => e.path),
+        };
+        if (!apply) return { plan, archive: null };
+        await mkdir(archiveRoot, { recursive: true, mode: 0o700 });
+        const archiveDir = await mkdtemp(path.join(archiveRoot, name + "-"));
+        const temp = path.join(workspaceRoot, "task.tmp");
+        await writeFile(
+          temp,
+          JSON.stringify({ ...record, ready: false, removing: true }) + "\n",
+          { flag: "wx", mode: 0o600 },
+        );
+        await rename(temp, file);
+        try {
+          for (const e of work) {
+            await assertDirectory(base.workspaceRoot, e.destinationPath);
+            await checkRemoval(e, branch);
+            await git(
+              e.sourcePath,
+              "worktree",
+              "remove",
+              "--",
+              e.destinationPath,
+            );
+          }
+          for (const e of links) {
+            await assertSafePath(base.workspaceRoot, e.destinationPath);
+            if (
+              !(await statIfPresent(e.destinationPath))?.isSymbolicLink() ||
+              (await realpath(e.destinationPath)) !==
+                (await realpath(e.sourcePath))
+            )
+              throw new Error("Unexpected reference link: " + e.path);
+            await unlink(e.destinationPath);
+          }
+        } catch (error) {
+          throw new Error(
+            "Incomplete removal. Inspect " +
+              file +
+              " and git worktree list. " +
+              String(error),
+            { cause: error },
           );
         }
-        for (const e of links) {
-          await assertSafePath(base.workspaceRoot, e.destinationPath);
-          if (
-            !(await statIfPresent(e.destinationPath))?.isSymbolicLink() ||
-            (await realpath(e.destinationPath)) !==
-              (await realpath(e.sourcePath))
-          )
-            throw new Error("Unexpected reference link: " + e.path);
-          await unlink(e.destinationPath);
-        }
-      } catch (error) {
-        throw new Error(
-          "Incomplete removal. Inspect " +
-            file +
-            " and git worktree list. " +
-            String(error),
-          { cause: error },
-        );
-      }
-      return path.join(archiveDir, name);
-    });
+        return { plan, archive: path.join(archiveDir, name) };
+      },
+    );
     // Preserve notes, edited instructions and any other contents without recursive deletion.
     if (archive) await rename(workspaceRoot, archive);
     return { ...plan, removed: !!archive, archive };
   });
+}
+
+// A timestamp is only a hint. Always run the removal preflight, never delete by age.
+export async function inspectOldTasks(base: GhqWsConfig, days: number) {
+  if (!Number.isSafeInteger(days) || days < 0)
+    throw new Error("--days must be a non-negative integer");
+  const now = Date.now();
+  const age = (time: number) => Math.floor((now - time) / 86400000);
+  const tasks = [];
+  for (const { name, ready } of await listTasks(base)) {
+    const { file } = taskPaths(base, name);
+    let latest = (await statIfPresent(file))?.mtimeMs ?? 0;
+    if (latest && age(latest) < days) continue;
+    let blocked: string | null = null;
+    let merged: boolean | null = null;
+    try {
+      const { entries } = await inspectTask(base, name, false);
+      merged = true;
+      for (const e of entries) {
+        if (e.usage !== "work") continue;
+        const dir = e.destinationPath;
+        const admin = await git(dir, "rev-parse", "--absolute-git-dir");
+        const log = await statIfPresent(path.join(admin, "logs", "HEAD"));
+        latest = Math.max(
+          latest,
+          log?.mtimeMs ?? 0,
+          (await statIfPresent(dir))?.mtimeMs ?? 0,
+        );
+        if (age(latest) >= days) {
+          const edits = await git(
+            dir,
+            "ls-files",
+            "--modified",
+            "--others",
+            "--exclude-standard",
+            "-z",
+          );
+          for (const relative of edits.split("\0").filter(Boolean)) {
+            const file = path.join(dir, relative);
+            await assertSafePath(dir, file);
+            latest = Math.max(
+              latest,
+              (await statIfPresent(file))?.mtimeMs ?? 0,
+            );
+            if (age(latest) < days) break;
+          }
+        }
+        if (age(latest) < days) break;
+        if (
+          await git(
+            e.sourcePath,
+            "rev-list",
+            "--max-count=1",
+            await git(dir, "rev-parse", "HEAD"),
+            "--not",
+            "HEAD",
+          )
+        )
+          merged = false;
+      }
+      if (age(latest) < days) continue;
+      await inspectTask(base, name, false, true);
+    } catch (error) {
+      blocked = error instanceof Error ? error.message : String(error);
+    }
+    tasks.push({
+      name,
+      ready,
+      ageDays: latest ? age(latest) : null,
+      merged,
+      blocked,
+      removable: !blocked,
+    });
+  }
+  const archive = path.join(base.workspaceRoot, ".ghq-sector", "removed-tasks");
+  await assertDirectory(base.workspaceRoot, archive);
+  const archives = [];
+  if (await statIfPresent(archive)) {
+    for (const item of await readdir(archive, { withFileTypes: true })) {
+      if (!item.isDirectory()) continue;
+      const dir = path.join(archive, item.name);
+      const stat = await statIfPresent(dir);
+      if (stat && age(stat.mtimeMs) >= days)
+        archives.push({ path: dir, ageDays: age(stat.mtimeMs) });
+    }
+  }
+  return { days, tasks, archives };
 }

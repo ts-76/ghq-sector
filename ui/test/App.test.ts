@@ -937,6 +937,14 @@ describe("JSON editor presentation", () => {
     await input("Repository 1 category", "custom-category");
     await input("Repository 1 usage", "reference");
     expect(JSON.parse(raw()).repos[0].usage).toBe("reference");
+    await input("Repository 1 reference reason", "Compare contracts");
+    await input("Repository 1 source of truth for", "API");
+    expect(JSON.parse(raw()).repos[0]).toMatchObject({
+      referenceReason: "Compare contracts",
+      sourceOfTruthFor: "API",
+    });
+    await input("Repository 1 reference reason", "");
+    await input("Repository 1 source of truth for", "");
     await input("Repository 1 usage", "");
     expect(JSON.parse(raw()).repos).toEqual([
       {

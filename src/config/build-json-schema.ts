@@ -86,6 +86,16 @@ export function buildJsonSchema(): JsonSchema {
               description:
                 "Category directory under workspaceRoot where the symlink should be created.",
             },
+            referenceReason: {
+              type: "string",
+              minLength: 1,
+              description: "Why this repository should be consulted.",
+            },
+            sourceOfTruthFor: {
+              type: "string",
+              minLength: 1,
+              description: "Topic for which this repository is authoritative.",
+            },
             usage: {
               type: "string",
               enum: [...repositoryUsages],

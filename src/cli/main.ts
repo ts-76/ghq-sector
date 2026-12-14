@@ -3,6 +3,8 @@ import { cac } from "cac";
 import { runApply } from "../commands/apply.js";
 import { runCatalog } from "../commands/catalog.js";
 import { runClone } from "../commands/clone.js";
+import { discover } from "../commands/discover.js";
+import { maintenance } from "../commands/maintenance.js";
 import { runDoctor } from "../commands/doctor.js";
 import { runEdit } from "../commands/edit.js";
 import { runInit } from "../commands/init.js";
@@ -27,7 +29,7 @@ cli
       workspaceRoot: options.workspaceRoot,
       format,
       yes: Boolean(options.yes),
-    });
+    }).catch(reportError);
   });
 
 const reportError = (error: unknown) => {
@@ -37,10 +39,25 @@ const reportError = (error: unknown) => {
 cli
   .command(
     "task <action> [name]",
-    "create <name>, list, status <name> or remove <name> [--yes] for task worktrees",
+    "create <name>, list [--stale], prune --dry-run, status [name], check [name] or remove <name> [--yes] for task worktrees",
   )
   .option("--config <path>", "config file or directory containing it")
   .option("--json", "print machine-readable results")
+  .option(
+    "--work <repos>",
+    "create with selected work repositories (comma-separated)",
+  )
+  .option(
+    "--reference <repos>",
+    "create with selected reference repositories (comma-separated)",
+  )
+  .option(
+    "--expect <repos>",
+    "check for changes in these work repositories (comma-separated)",
+  )
+  .option("--stale", "list old tasks with removal blockers")
+  .option("--days <days>", "minimum age in days (default 30)")
+  .option("--dry-run", "preview task prune without deleting anything")
   .option("--yes", "apply task removal after safety checks (default: preview)")
   .action((action, name, options) =>
     runTask(action, name, options).catch(reportError),
@@ -127,9 +144,45 @@ cli
     });
   });
 
-cli.command("doctor", "check environment and config").action(async () => {
-  await runDoctor();
-});
+cli
+  .command("doctor", "check environment and config")
+  .option("--freshness", "inspect Git, catalog and old tasks")
+  .option("--fetch", "fetch matching origin branches for freshness checks")
+  .option("--days <days>", "fetch and task age threshold (default 30)")
+  .option("--config <path>", "config file or directory")
+  .option("--json", "machine-readable freshness report")
+  .action(async (options) => {
+    if (options.freshness)
+      return maintenance("doctor", options).catch(reportError);
+    if (options.fetch || options.json || options.days !== undefined)
+      return reportError(
+        new Error("Pass --freshness to use --fetch, --days or --json"),
+      );
+    await runDoctor(options.config);
+  });
+
+cli
+  .command(
+    "discover",
+    "suggest unconfigured local repositories without writing config",
+  )
+  .option("--ghq-root <path>", "local checkout root")
+  .option("--config <path>", "existing config file or directory")
+  .option("--json", "machine-readable config suggestions")
+  .action((options) => discover(options).catch(reportError));
+
+cli
+  .command("update", "preview updates to configured default branches")
+  .option("--dry-run", "preview only (default)")
+  .option("--fetch", "refresh origin tracking references before preview")
+  .option("--ff-only", "fetch and fast-forward clean default branches")
+  .option("--config <path>", "config file or directory")
+  .option("--json", "machine-readable results")
+  .option(
+    "--repo <key>",
+    "limit to one name, category/name or provider/owner/name",
+  )
+  .action((options) => maintenance("update", options).catch(reportError));
 
 cli
   .command("edit", "open config editor UI")

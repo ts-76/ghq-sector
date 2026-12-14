@@ -134,7 +134,7 @@ Node.js の依存名とスクリプト名、Go・Rust・Python の主な依存�
 
 ### `gsec init`
 
-config file を作成し、workspace root と category directory を準備し、必要ならそのまま editor を開きます。
+設定ファイルと作業用ディレクトリを作成します。既存の JSON・YAML 設定があれば、`--yes` でも上書きせず停止します。候補の追加には `gsec discover --json`、画面での編集には `gsec edit` を使います。
 
 ```bash
 gsec init
@@ -159,7 +159,7 @@ gsec context --json --config ./ghq-sector.config.json
 ### `gsec task`
 
 ```sh
-gsec task create feature-auth
+gsec task create feature-auth --work frontend,backend --reference design-system
 gsec task list
 gsec task status feature-auth --json
 gsec context --task feature-auth --usage work
@@ -169,11 +169,47 @@ gsec grep deliveryDate --task feature-auth
 
 設定ディレクトリで実行します。タスク名は英数字で始まる半角英数字・ハイフン・アンダースコアの1〜64文字です。各コマンドで `--config <path>` と `--json` を使えます。
 
+作成時に `--work` を指定すると、列挙した作業先と任意の `--reference` だけを含めます。名前、`category/name`、`provider/owner/name` をカンマ区切りで指定できます。設定ファイルは変更しません。用途未指定のものも選べますが、`reference` の作業先への昇格、曖昧な名前、重複、参照先だけの指定は拒否します。両オプションを省略すると従来どおり用途を設定した全件が対象です。
+
 - `work` が1件以上必要です。選んだ各クローンの作成時点の HEAD から `task/<名前>` ブランチを作り、別の作業ディレクトリを用意します。元の未コミット変更は引き継ぎません。
-- `reference` は既存のクローンを共有するリンクです。書き込みは元に反映されます。用途未指定のリポジトリは含めません。対象は事前にローカルに取得してください。
+- `reference` は既存のクローンを共有するリンクです。書き込みは元に反映されます。対象は事前にローカルに取得してください。
 - 作成先は `<workspaceRoot>/.ghq-sector/tasks/<名前>/` です。表示されたディレクトリでエージェントを起動してください。ここには実際の変更があるため、キャッシュとして削除しないでください。
-- `context`、`index`、`list`、`search`、`grep` に必ず `--task <名前>` を付けてください。省略時は通常のクローンが対象です。台帳はタスク別で、`grep` は未コミットの変更も検索します。メタデータを読み直すには `--refresh` または `index` を使います。
+- 新規タスクの直下と作業用 worktree 内では `gsec context`、`index`、`list`、`search`、`grep`、`gsec task status` が現在のタスクを自動認識します。別のタスク名を指定すると停止します。参照リンクの中は元のクローンです。タスク直下に戻って実行してください。
+- 元の設定ディレクトリや旧版で作ったタスクでは、設定ディレクトリから従来どおり `gsec context --task feature-auth` などを使います。設定ファイルを移動した場合は `--config` で指定できます。台帳はタスク別で、`grep` は未コミット変更を検索します。
 - `task status` はブランチ、HEAD、未コミット変更の有無を表示します。対象の構成やブランチ、リンク先が変わった場合は処理を停止します。タスク作成は設定の hooks や resources を実行しません。
+
+#### 正本と参照理由
+
+各リポジトリに、何の正本かを示す `sourceOfTruthFor` と、参照する理由を示す `referenceReason` を任意で設定できます。設定画面からも編集できます。次は `repos` の1要素です。
+
+```json
+{
+  "provider": "github.com",
+  "owner": "example",
+  "category": "apps",
+  "name": "contracts",
+  "usage": "reference",
+  "sourceOfTruthFor": "Production receipts",
+  "referenceReason": "Use the receipt contract for API and Web"
+}
+```
+
+内容は `gsec context` で確認できます。正本を指定してもアクセス権限や作業範囲は変わりません。役割は `usage` で指定してください。
+
+#### 作業範囲を検査する
+
+タスク内では名前を省略できます。設定ディレクトリからはタスク名を指定します。
+
+```sh
+gsec task check
+gsec task check --expect frontend,backend --json
+gsec task check feature-auth --config ./ghq-sector.config.json
+```
+
+- 作成時に `--work` を指定した場合、全作業先に差分が必要です。指定しなかった場合、変更必須のリポジトリはありません。`--expect` で変更する作業先を厳密に指定すると、変更漏れと他の作業先への変更の両方を検出します。
+- 各 worktree の作成時点の HEAD と現在の内容を比較します。コミット済みの差分、ステージ済みの差分、未追跡ファイルを含み、無視対象は除きます。参照先と元のクローンは作成時の Git 状態と比較します。未コミット変更があっても、そのままなら問題ありません。変更済みファイルと未追跡ファイルの内容も読み取り、タスクには比較用ハッシュを保存します。
+- 検査対象内で正本のトピックが重複する場合（大文字小文字を区別しない）、未解決の競合、ブランチやリンクの不一致、作成時の記録がない旧タスクでは失敗します。成功時は終了コード0、問題があれば非0です。旧タスクは従来の `task status` で確認してください。
+- タスク外のリポジトリ、途中で元に戻した変更、Git が報告しない変更は検査できません。別の作業者による変更も報告対象です。出力されたファイル一覧を確認し、各リポジトリのテストと差分レビューを別途行ってください。検査はコードの正しさを判定せず、テストコマンドも実行しません。
 
 #### タスクの削除
 
@@ -241,6 +277,28 @@ gsec clone github.com/owner/repo --provider github.com
 - `--owner <name>`: shorthand repo 名に対する owner を上書き
 - `--provider <name>`: shorthand repo 名に対する provider を上書き
 - `--yes`: owner 選択を省略し、active/default account を可能な範囲で使う
+
+### AIと設定を整える
+
+```sh
+gsec discover --json
+gsec context --json
+gsec doctor --freshness --json
+gsec update --dry-run --json
+gsec task list --stale --days 30 --json
+gsec task prune --dry-run --days 30 --json
+```
+
+最初に `gsec init` で設定を作り、設定ディレクトリで次のように依頼できます。
+
+> ローカルの候補から注文画面の変更に必要なリポジトリを選び、ghq-sector.config.json の差分を提案してください。APIの正本は根拠がある場合だけ指定し、不明な点は確認してください。既存の設定を残し、取得や更新は実行しないでください。
+
+- `discover` は設定前でも使えます。`--ghq-root <path>` または ghq のルート直下で `provider/owner/name` にある未登録のローカル Git クローンを検出します。隠しディレクトリとシンボリックリンクはたどりません。候補の `repo` だけを選んで `repos` に追加します。`reason` はカテゴリの推定根拠、`conflict` は配置先の重複です。書き込みはありません。用途や正本は自動決定しません。
+- `doctor --freshness` は既存の環境診断とは別に、追跡先との差、未コミット変更、検索台帳、正本トピックの重複、古いタスクと退避先を調べます。`actions` は次の操作の候補です。`current` はローカルの追跡情報との一致です。`FETCH_HEAD` の更新日時は取得時期の目安で、対象ブランチの最新性を保証しません。`--days` は既定30日、0で全件です。
+- `update` は既定でプレビューです。`doctor --freshness --fetch` と `update --dry-run --fetch` は origin へ接続し、追跡情報を更新します。後者は更新対象の確認に限定します。結果の `fetched` で区別してください。
+- `gsec update --repo frontend --ff-only` は origin を再確認し、同名の上流を追跡する既定ブランチだけを早送りします。`--repo` を省くと設定内の全クローンを処理します。共有の参照先も対象です。未コミット変更、分岐、作業ブランチ、Git 操作中などはスキップします。処理はリポジトリ単位で、エラー時も更新済みのものは戻りません。ほかの書き込みを止めて実行し、必要に応じて `gsec index` で台帳を更新します。
+- `task list --stale` は task.json、作業ディレクトリ、HEAD の操作履歴、Git から見える変更ファイルの更新時刻で絞り込みます。`task prune --dry-run` は削除を妨げる理由と退避先も表示する確認専用のコマンドです。`merged` は元の HEAD にタスクのコミットが含まれることを示します。年齢だけでは削除しません。削除する場合は個別に `task remove` を使います。
+- タスクの作成時の対象と順序を保持するため、設定の並べ替えや対象外の追加後も使えます。対象を削除・移動した場合は元の設定を復元するか、`--config` で元の構成を指定してください。
 
 ### `gsec doctor`
 

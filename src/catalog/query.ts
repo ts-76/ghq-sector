@@ -84,7 +84,9 @@ export function rank(r: Repository, query: string) {
   return { score, reasons };
 }
 
-export function selectRepository(repos: Repository[], key: string) {
+export function selectRepository<
+  T extends Pick<Repository, "id" | "path" | "name">,
+>(repos: T[], key: string) {
   const exact = repos.filter((r) => r.path === key || r.id === key);
   const found = exact.length ? exact : repos.filter((r) => r.name === key);
   if (!found.length) throw new Error("Unknown repository: " + key);
