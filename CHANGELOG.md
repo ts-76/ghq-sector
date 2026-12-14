@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/ts-76/ghq-sector/compare/v1.8.0...v1.9.0) (2026-12-14)
+
+
+### Features
+
+* scope agent tasks, verify edits and maintain ghq workspaces ([#90](https://github.com/ts-76/ghq-sector/issues/90)) ([c1a507a](https://github.com/ts-76/ghq-sector/commit/c1a507a0346019d910a67a3ddbcab5463dacaee0))
+
 ## [1.8.0](https://github.com/ts-76/ghq-sector/compare/v1.7.1...v1.8.0) (2026-12-14)
 
 
