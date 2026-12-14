@@ -1,11 +1,11 @@
 # Changelog
 
-## [1.7.0](https://github.com/ts-76/ghq-sector/compare/v1.6.0...v1.7.0) (2026-12-14)
+## [1.7.0](https://www.npmjs.com/package/ghq-sector/v/1.7.0) (2026-12-14)
 
 
 ### Features
 
-* download the optional configuration editor on first use ([#76](https://github.com/ts-76/ghq-sector/issues/76)) ([611d593](https://github.com/ts-76/ghq-sector/commit/611d593a44bee57c7b9b0fcd944997560ca81696))
+* The CLI now ships without the editor assets. On first use, `gsec edit` and the editor prompt in `gsec init` ask before downloading the matching `ghq-sector-ui` package. The editor requires `tar` for extraction and works offline once cached. ([#76](https://github.com/ts-76/ghq-sector/pull/76)) ([611d593](https://github.com/ts-76/ghq-sector/commit/611d593a44bee57c7b9b0fcd944997560ca81696))
 
 ## [1.6.0](https://www.npmjs.com/package/ghq-sector/v/1.6.0) (2026-12-13)
 
