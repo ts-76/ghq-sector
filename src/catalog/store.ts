@@ -10,10 +10,7 @@ import {
 import path from "node:path";
 import * as v from "valibot";
 import type { GhqWsConfig, GhqWsRepoConfig } from "../config/schema.js";
-import {
-  getRepoDestinationPath,
-  getRepoSourcePath,
-} from "../shared/repo-paths.js";
+import { getRepoDestinationPath, activeSource } from "../shared/repo-paths.js";
 import {
   assertMetadataFile,
   assertSafePath,
@@ -57,12 +54,17 @@ export async function checkedSource(
   config: GhqWsConfig,
   repo: GhqWsRepoConfig,
 ) {
-  const source = getRepoSourcePath(config.ghqRoot, repo);
+  const source = activeSource(config, repo);
   for (const value of [repo.provider, repo.owner, repo.name, repo.category]) {
     if (value.split(/[\\/]/).some((s) => !s || s === "." || s === ".."))
       throw new Error("Invalid repository path: " + value);
   }
-  await assertSafePath(config.ghqRoot, source);
+  await assertSafePath(
+    config.taskName && repo.usage === "work"
+      ? config.workspaceRoot
+      : config.ghqRoot,
+    source,
+  );
   const stat = await statIfPresent(source);
   if (stat && !stat.isDirectory())
     throw new Error("Expected a repository directory: " + source);
@@ -80,19 +82,16 @@ async function inspect(
   const stat = await statIfPresent(link);
   const status = !source
     ? "missing-source"
-    : !stat
-      ? "missing-link"
-      : stat.isSymbolicLink() &&
-          path.resolve(path.dirname(link), await readlink(link)) ===
-            path.resolve(source)
-        ? "linked"
-        : "unexpected-link";
-  return inspectRepository(
-    getRepoSourcePath(config.ghqRoot, repo),
-    repo,
-    status,
-    prior,
-  );
+    : config.taskName && repo.usage === "work"
+      ? "worktree"
+      : !stat
+        ? "missing-link"
+        : stat.isSymbolicLink() &&
+            path.resolve(path.dirname(link), await readlink(link)) ===
+              path.resolve(source)
+          ? "linked"
+          : "unexpected-link";
+  return inspectRepository(activeSource(config, repo), repo, status, prior);
 }
 
 async function build(config: GhqWsConfig, previous: Catalog | null) {

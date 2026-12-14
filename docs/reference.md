@@ -71,6 +71,8 @@ If your agent cannot follow a link, check whether it has access to the target ch
 
 ### Customize the agent’s context
 
+- Optionally set `repos[].usage` in the config or the editor’s Usage selector. Use `work` for intended edits and `reference` for consultation only. When omitted, confirm scope from the task. This guidance leaves filesystem permissions unchanged.
+
 - `sync`, `apply`, and `clone` refresh the root `AGENTS.md`. Keep team rules outside the `<!-- ghq-sector:start -->` and `<!-- ghq-sector:end -->` markers so they survive sync.
 - Run `gsec context` from the config directory for the repository map. Set `repos[].description` (up to 120 characters). Otherwise ghq-sector takes up to 30 characters from the package description or README, in that order. It lists the names of any root-level `AGENTS.md` and `CLAUDE.md` files in each checkout without copying their contents.
 - After changing the original config, run `npx ghq-sector sync` from its directory. Use `apply` if new clones are needed. Review hooks and resource destinations before applying a shared config.
@@ -119,20 +121,24 @@ gsec index
 gsec list --category experiments --dependency hono
 gsec search cloudflare --language typescript --json
 gsec context experiments/demo --json
-gsec grep 'new Hono(' --category experiments --dependency hono
+gsec context --usage work --tag api --json
+gsec search hono --limit 5
+gsec grep 'new Hono(' --category experiments --dependency hono --limit 10
 ```
 
 ### Filters and results
 
 - `list` follows config order. `search` ranks case-insensitive substring matches on names, tags, packages, technologies, descriptions, languages, paths, short README excerpts and other metadata. Results explain matches and prioritize exact repository names.
-- Combine `--category`, `--tag`, `--language`, `--dependency` (including dev packages), `--technology` and `--has` on `list`, `search` or `grep`. All filters must match. Use `--has` with `agents-md`, `claude-md`, `readme`, `skills`, `ci` or a relative indexed file path. Add optional labels such as `"tags": ["oss", "cli"]` to any repo entry.
+- Combine `--usage`, `--category`, `--tag`, `--language`, `--dependency` (including dev packages), `--technology` and `--has` on `list`, `search`, `context` or `grep`. All filters must match. Use `--has` with `agents-md`, `claude-md`, `readme`, `skills`, `ci` or a relative indexed file path. Add optional labels such as `"tags": ["oss", "cli"]` to any repo entry.
+- `--usage work` and `--usage reference` only match explicit choices. Omit the filter to include unspecified repositories.
+- `--limit N` accepts a positive integer across all repositories, in rank order for `search` and config order for `grep`. Both warn on stderr when truncated. Limited JSON grep also reports `truncated`. In that case `missing` covers only repositories visited before stopping.
 - `context <repository>` accepts a workspace path, `provider/owner/name` or a unique short name. Inspect technology evidence, script names, instructions, last commit and link status at indexing time.
 - `grep` needs ripgrep (`rg`) on PATH. It searches live files in configured ghq checkouts for a literal string, skips hidden files and directories such as `node_modules`, `dist` and `vendor`, and does not follow symlinks. Review matched lines before sharing.
 - All catalog commands support `--config <file-or-directory>` and `--json`. List and search return arrays, grep returns `hits` and `missing`, and index reports counts and warnings.
 
 ### Refresh and privacy
 
-Init creates an empty catalog if absent. Sync, apply and clone refresh it during link synchronization. Run `gsec index` or pass `--refresh` to list, search or grep after changing checkouts. Refresh compares config, HEAD, link state, file sizes and timestamps to reuse unchanged entries. Without a catalog or after config changes, queries build an in-memory view. Use `gsec index --rebuild` to replace a corrupt catalog.
+Init creates an empty catalog if absent. Sync, apply and clone refresh it during link synchronization. Run `gsec index` or pass `--refresh` to list, search, context or grep after changing checkouts. Refresh compares config, HEAD, link state, file sizes and timestamps to reuse unchanged entries. Without a catalog or after config changes, queries build an in-memory view. Use `gsec index --rebuild` to replace a corrupt catalog.
 
 Discovery covers Node dependency and script names, common Go, Rust and Python dependencies, and technology hints from config files. Child package discovery supports literal paths and single-star segments like `apps/*` in package.json workspaces and pnpm-workspace.yaml. Complex patterns such as `**` are unsupported. Metadata files over 1 MiB are not parsed.
 
@@ -162,7 +168,42 @@ gsec context
 gsec context --json --config ./ghq-sector.config.json
 ```
 
-Without a repository argument, print the repository map on demand without cloning, writing files, or running hooks. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, and `instructions`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
+Without a repository argument, print the repository map on demand without cloning or running hooks. Only `--refresh` writes the catalog. With `--json`, output contains `workspaceRoot`, `ghqRoot`, and a `repos` array in config order with `path`, `repository`, `description`, `instructions` and optional `usage`. The map includes configured repositories even before cloning. Use `gsec doctor` to verify actual links.
+
+### `gsec task`
+
+```sh
+gsec task create feature-auth
+gsec task list
+gsec task status feature-auth --json
+gsec context --task feature-auth --usage work
+gsec index --task feature-auth
+gsec grep deliveryDate --task feature-auth
+```
+
+Run from the config directory. Task names start with an ASCII letter or digit and contain up to 64 letters, digits, hyphens or underscores. Pass `--config <path>` or `--json` as needed.
+
+- Mark at least one local repository as `work`. Each gets a new `task/<name>` branch from its current HEAD in a separate worktree. Uncommitted changes stay in the original checkout.
+- A `reference` entry links to the existing checkout. Writes through it affect the original. Repositories without usage are omitted. Clone selected repositories first.
+- Start the agent at the printed path, `<workspaceRoot>/.ghq-sector/tasks/<name>/`. This contains live edits. Never clear it as a cache.
+- Pass `--task <name>` to `context`, `index`, `list`, `search` and `grep`. Omitting the flag queries normal checkouts. Each task has a separate index. Grep reads live edits. Use `--refresh` or `index` to refresh metadata.
+- `task status` reports branches, HEADs and dirty state. Queries stop on scope changes, replaced links or branch drift. Creation skips config hooks and resources.
+
+#### Removing a task
+
+Stop agents and development servers first. Run from the original config directory.
+
+```bash
+gsec task remove feature-auth        # preview
+gsec task remove feature-auth --yes  # recheck and apply
+```
+
+- All worktrees must pass preflight. Inspect `git status --ignored` and move any files you need to keep. Edits, untracked or ignored files (including `node_modules`), locks, ongoing Git operations, submodules and index flags that hide changes block removal.
+- Each task HEAD must be reachable from the current HEAD of its original clone. Squash merges may fail this check. `--yes` never bypasses checks.
+- Git removes worktrees. Only the links to references are unlinked. Retained `task/<name>` branches prevent immediate name reuse. Remaining files including notes and metadata move to the printed path under `<workspaceRoot>/.ghq-sector/removed-tasks/`.
+- Removal across repositories is not atomic. Prevent concurrent writes after preflight.
+
+On partial failure, inspect `task list`, compare the task's `task.json` with `git worktree list` in each clone, and check untracked files, edits and unmerged commits before recovery. The CLI does not force overwrites or automatically roll back worktrees.
 
 ### `gsec sync`
 

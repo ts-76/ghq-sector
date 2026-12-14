@@ -1,7 +1,7 @@
 import type { JsonSchema, JsonValue } from "@visual-json/core";
 
-// Suggestions remain examples for free-form hosts/categories. Only the real
-// closed agent provider set is an enum, matching the CLI's validation schema.
+// Suggestions remain examples for free-form hosts/categories. Keep closed
+// choices such as usage and agent providers aligned with the CLI schema.
 export function withDraftChoices(
   base: JsonSchema | null,
   draft: JsonValue,

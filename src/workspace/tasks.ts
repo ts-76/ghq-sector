@@ -1,0 +1,503 @@
+import { execFile } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  unlink,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { hash } from "../catalog/metadata.js";
+import { checkedSource } from "../catalog/store.js";
+import type { GhqWsConfig } from "../config/schema.js";
+import {
+  getRepoDestinationPath,
+  getRepoSourcePath,
+} from "../shared/repo-paths.js";
+import { generateAgentsMd } from "./generate-agents-md.js";
+import {
+  assertDirectory,
+  assertDistinctLinks,
+  assertMetadataFile,
+  assertSafePath,
+  statIfPresent,
+  withWorkspaceSyncLease,
+} from "./safe-links.js";
+
+const run = promisify(execFile);
+const tasksRoot = (base: GhqWsConfig) =>
+  path.resolve(base.workspaceRoot, ".ghq-sector", "tasks");
+const validName = (name: string) =>
+  typeof name === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(name);
+const branchFor = (name: string) => "task/" + name;
+
+async function git(cwd: string, ...args: string[]) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+  );
+  const { stdout } = await run(
+    "git",
+    [
+      "--no-optional-locks",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "core.fsmonitor=false",
+      ...args,
+    ],
+    {
+      cwd,
+      env: { ...env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" },
+      timeout: 60000,
+      maxBuffer: 8 * 1024 * 1024,
+    },
+  );
+  return stdout.trimEnd();
+}
+
+function scope(base: GhqWsConfig, name: string) {
+  if (!validName(name))
+    throw new Error(
+      "Invalid task name. Use 1-64 letters, digits, hyphens or underscores, starting with a letter or digit.",
+    );
+  const workspaceRoot = path.join(tasksRoot(base), name);
+  const repos = base.repos.filter((r) => r.usage !== undefined);
+  const entries = repos.map((repo) => {
+    for (const part of [repo.provider, repo.owner, repo.category, repo.name]) {
+      if (
+        !part ||
+        part === "." ||
+        part === ".." ||
+        /[\\/]/.test(part) ||
+        [...part].some((c) => c.charCodeAt(0) < 32)
+      )
+        throw new Error("Unsafe task repository path: " + part);
+    }
+    if (
+      [
+        ".ghq-sector",
+        ".git",
+        "agents.md",
+        "task.json",
+        "task.tmp",
+        ".ghq-sector-sync.lock",
+      ].includes(repo.category.toLowerCase())
+    )
+      throw new Error("Reserved task category: " + repo.category);
+    return {
+      path: repo.category + "/" + repo.name,
+      usage: repo.usage,
+      sourcePath: path.resolve(getRepoSourcePath(base.ghqRoot, repo)),
+      destinationPath: getRepoDestinationPath(workspaceRoot, repo),
+    };
+  });
+  assertDistinctLinks(entries, true);
+  const scopeHash = hash([name, entries]);
+  const config = { ...base, repos, taskName: name, workspaceRoot };
+  return {
+    config,
+    entries,
+    scopeHash,
+    workspaceRoot,
+    file: path.join(workspaceRoot, "task.json"),
+  };
+}
+
+async function worktrees(source: string) {
+  return (await git(source, "worktree", "list", "--porcelain", "-z"))
+    .split("\0\0")
+    .map((block) => block.split("\0"));
+}
+
+async function verifyCheckout(dir: string) {
+  const marker = await statIfPresent(path.join(dir, ".git"));
+  if (
+    !marker ||
+    marker.isSymbolicLink() ||
+    (await git(dir, "rev-parse", "--show-toplevel")) !== (await realpath(dir))
+  )
+    throw new Error("Expected Git checkout: " + dir);
+}
+
+export async function createTask(
+  base: GhqWsConfig,
+  name: string,
+  configPath: string,
+) {
+  const { config, entries, scopeHash, workspaceRoot, file } = scope(base, name);
+  if (!entries.some((e) => e.usage === "work"))
+    throw new Error("Task requires at least one repository with usage: work");
+  return withWorkspaceSyncLease(base.workspaceRoot, async () => {
+    await assertDirectory(base.workspaceRoot, workspaceRoot);
+    if (await statIfPresent(workspaceRoot))
+      throw new Error("Task already exists: " + workspaceRoot);
+    const branch = branchFor(name);
+    const commonDirs = new Set<string>();
+    const canonicalRoot = path.join(
+      await realpath(base.workspaceRoot),
+      ".ghq-sector",
+      "tasks",
+      name,
+    );
+    const heads: string[] = [];
+    // Complete every preflight before creating any branch.
+    for (const [i, entry] of entries.entries()) {
+      const source = await checkedSource(base, config.repos[i]);
+      if (!source) throw new Error("Missing source: " + entry.path);
+      const relative = path.relative(await realpath(source), canonicalRoot);
+      if (
+        !relative ||
+        (!relative.startsWith(".." + path.sep) &&
+          relative !== ".." &&
+          !path.isAbsolute(relative))
+      )
+        throw new Error("Task path inside source checkout: " + entry.path);
+      await verifyCheckout(source);
+      const common = await realpath(
+        await git(
+          source,
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-common-dir",
+        ),
+      );
+      if (commonDirs.has(common))
+        throw new Error("Duplicate task repository: " + entry.path);
+      commonDirs.add(common);
+      heads.push(await git(source, "rev-parse", "--verify", "HEAD^{commit}"));
+      if (entry.usage === "work") {
+        const target = path.join(canonicalRoot, entry.path);
+        if (
+          (await worktrees(source)).some(
+            (fields) => fields[0] === "worktree " + target,
+          )
+        )
+          throw new Error("Worktree already registered: " + target);
+      }
+      if (
+        entry.usage === "work" &&
+        (
+          await git(
+            source,
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/heads/task",
+          )
+        )
+          .split("\n")
+          .some(
+            (ref) =>
+              ref === "refs/heads/task" ||
+              ref === "refs/heads/" + branch ||
+              ref.startsWith("refs/heads/" + branch + "/"),
+          )
+      )
+        throw new Error(
+          "Branch already exists: " + branch + " in " + entry.path,
+        );
+    }
+    await mkdir(tasksRoot(base), { recursive: true, mode: 0o700 });
+    await mkdir(workspaceRoot, { mode: 0o700 });
+    const completed: string[] = [];
+    async function record(ready: boolean) {
+      const temp = path.join(workspaceRoot, "task.tmp");
+      await writeFile(
+        temp,
+        JSON.stringify({ name, scopeHash, branch, heads, completed, ready }) +
+          "\n",
+        { flag: "wx", mode: 0o600 },
+      );
+      await rename(temp, file);
+    }
+    try {
+      await record(false);
+      for (const [i, entry] of entries.entries()) {
+        await assertSafePath(workspaceRoot, entry.destinationPath);
+        await mkdir(path.dirname(entry.destinationPath), { recursive: true });
+        if (await statIfPresent(entry.destinationPath))
+          throw new Error("Occupied path: " + entry.destinationPath);
+        if (entry.usage === "work")
+          await git(
+            entry.sourcePath,
+            "worktree",
+            "add",
+            "-b",
+            branch,
+            entry.destinationPath,
+            heads[i],
+          );
+        else await symlink(entry.sourcePath, entry.destinationPath, "dir");
+        completed.push(entry.path);
+        await record(false);
+      }
+      await generateAgentsMd(config, configPath);
+      await record(true);
+    } catch (error) {
+      throw new Error(
+        "Incomplete task at " +
+          workspaceRoot +
+          ". Inspect task.json and git worktree list. No automatic removal. " +
+          String(error),
+        { cause: error },
+      );
+    }
+    return { name, branch, workspaceRoot, completed };
+  });
+}
+
+export async function listTasks(base: GhqWsConfig) {
+  const root = tasksRoot(base);
+  await assertDirectory(base.workspaceRoot, root);
+  if (!(await statIfPresent(root))) return [];
+  const tasks = [];
+  for (const item of await readdir(root, { withFileTypes: true })) {
+    if (!item.isDirectory() || !validName(item.name)) continue;
+    const file = path.join(root, item.name, "task.json");
+    await assertMetadataFile(base.workspaceRoot, file);
+    const state = (await statIfPresent(file))
+      ? JSON.parse(await readFile(file, "utf8"))
+      : null;
+    tasks.push({
+      name: item.name,
+      ready: state?.name === item.name && state?.ready === true,
+    });
+  }
+  return tasks.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function inspectTask(
+  base: GhqWsConfig,
+  name: string,
+  includeStatus: boolean,
+  removing = false,
+) {
+  const { config, entries, scopeHash, file, workspaceRoot } = scope(base, name);
+  await assertMetadataFile(base.workspaceRoot, file);
+  if (!(await statIfPresent(file))) throw new Error("Unknown task: " + name);
+  const record = JSON.parse(await readFile(file, "utf8"));
+  if (record?.name !== name || record.scopeHash !== scopeHash)
+    throw new Error("Task scope differs from current config: " + name);
+  if (record.ready !== true)
+    throw new Error(
+      "Incomplete task. Inspect " + file + " and git worktree list.",
+    );
+  const branch = branchFor(name);
+  const repos = [];
+  for (const [i, e] of entries.entries()) {
+    await assertSafePath(workspaceRoot, e.destinationPath);
+    const checkout = await checkedSource(base, config.repos[i]);
+    if (!checkout) throw new Error("Missing source: " + e.path);
+    await verifyCheckout(checkout);
+    const stat = await statIfPresent(e.destinationPath);
+    if (e.usage === "reference") {
+      if (
+        !stat?.isSymbolicLink() ||
+        (await realpath(e.destinationPath)) !== (await realpath(checkout))
+      )
+        throw new Error("Unexpected reference link: " + e.path);
+    } else {
+      if (!stat?.isDirectory())
+        throw new Error("Missing or replaced worktree: " + e.path);
+      await verifyCheckout(e.destinationPath);
+      const target = await realpath(e.destinationPath);
+      const registered = (await worktrees(checkout)).find((fields) => {
+        return (
+          fields[0] === "worktree " + target &&
+          fields.includes("branch refs/heads/" + branch)
+        );
+      });
+      if (!registered)
+        throw new Error(
+          "Wrong worktree or branch for " +
+            e.path +
+            " (expected " +
+            branch +
+            ")",
+        );
+      if (removing) {
+        if (registered.some((f) => f === "locked" || f.startsWith("locked ")))
+          throw new Error("Locked worktree: " + e.path);
+        await checkRemoval(e, branch);
+      }
+    }
+    if (includeStatus) {
+      const cwd = e.usage === "work" ? e.destinationPath : checkout;
+      repos.push({
+        path: e.path,
+        usage: e.usage,
+        branch: (await git(cwd, "branch", "--show-current")) || null,
+        head: await git(cwd, "rev-parse", "HEAD"),
+        dirty: !!(await git(
+          cwd,
+          "status",
+          "--porcelain",
+          "--untracked-files=normal",
+        )),
+      });
+    }
+  }
+  return { config, record, status: { name, branch, workspaceRoot, repos } };
+}
+
+export async function loadTask(base: GhqWsConfig, name: string) {
+  return (await inspectTask(base, name, false)).config;
+}
+export async function taskStatus(base: GhqWsConfig, name: string) {
+  return (await inspectTask(base, name, true)).status;
+}
+
+type TaskEntry = ReturnType<typeof scope>["entries"][number];
+
+async function checkRemoval(entry: TaskEntry, branch: string) {
+  const { destinationPath: dir, sourcePath: source } = entry;
+  const common = await realpath(
+    await git(
+      source,
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-common-dir",
+    ),
+  );
+  const admin = await realpath(
+    await git(dir, "rev-parse", "--absolute-git-dir"),
+  );
+  if (
+    path.dirname(admin) !== path.join(common, "worktrees") ||
+    (await realpath(
+      (await readFile(path.join(admin, "gitdir"), "utf8")).trimEnd(),
+    )) !== path.join(await realpath(dir), ".git") ||
+    (await git(dir, "branch", "--show-current")) !== branch
+  )
+    throw new Error("Unexpected Git metadata: " + dir);
+  for (const marker of [
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_START",
+    "rebase-merge",
+    "rebase-apply",
+    "sequencer",
+    "index.lock",
+  ]) {
+    if (await statIfPresent(path.join(admin, marker)))
+      throw new Error(
+        "Git operation in progress: " + dir + " (" + marker + ")",
+      );
+  }
+  // Git worktree remove can discard ignored files, and status can hide index flags.
+  if (
+    await git(
+      dir,
+      "status",
+      "--porcelain=v1",
+      "--ignored",
+      "--untracked-files=all",
+      "--ignore-submodules=none",
+    )
+  )
+    throw new Error(
+      "Modified, untracked or ignored files in " +
+        dir +
+        ". Inspect git status --ignored.",
+    );
+  if (
+    (await git(dir, "ls-files", "-v", "--stage", "-z"))
+      .split("\0")
+      .some(
+        (line) =>
+          line && (!line.startsWith("H ") || line.startsWith("H 160000 ")),
+      )
+  )
+    throw new Error("Unsupported index flags or submodules in " + dir);
+  const head = await git(dir, "rev-parse", "--verify", "HEAD^{commit}");
+  if (await git(source, "rev-list", "--max-count=1", head, "--not", "HEAD"))
+    throw new Error(
+      "Unmerged commits: " +
+        entry.path +
+        " (" +
+        branch +
+        " is not contained in the source HEAD)",
+    );
+}
+
+export async function removeTask(
+  base: GhqWsConfig,
+  name: string,
+  apply = false,
+) {
+  const { workspaceRoot, entries, file } = scope(base, name);
+  const branch = branchFor(name);
+  const work = entries.filter((e) => e.usage === "work");
+  const links = entries.filter((e) => e.usage === "reference");
+  const plan = {
+    name,
+    workspaceRoot,
+    branch,
+    worktrees: work.map((e) => e.path),
+    links: links.map((e) => e.path),
+  };
+  return withWorkspaceSyncLease(base.workspaceRoot, async () => {
+    await assertMetadataFile(base.workspaceRoot, file);
+    if (!(await statIfPresent(file))) throw new Error("Unknown task: " + name);
+    const archiveRoot = path.join(
+      base.workspaceRoot,
+      ".ghq-sector",
+      "removed-tasks",
+    );
+    await assertDirectory(base.workspaceRoot, archiveRoot);
+    const archive = await withWorkspaceSyncLease(workspaceRoot, async () => {
+      // Validate the whole set before touching even the first checkout.
+      const { record } = await inspectTask(base, name, false, true);
+      if (!apply) return null;
+      await mkdir(archiveRoot, { recursive: true, mode: 0o700 });
+      const archiveDir = await mkdtemp(path.join(archiveRoot, name + "-"));
+      const temp = path.join(workspaceRoot, "task.tmp");
+      await writeFile(
+        temp,
+        JSON.stringify({ ...record, ready: false, removing: true }) + "\n",
+        { flag: "wx", mode: 0o600 },
+      );
+      await rename(temp, file);
+      try {
+        for (const e of work) {
+          await assertDirectory(base.workspaceRoot, e.destinationPath);
+          await checkRemoval(e, branch);
+          await git(
+            e.sourcePath,
+            "worktree",
+            "remove",
+            "--",
+            e.destinationPath,
+          );
+        }
+        for (const e of links) {
+          await assertSafePath(base.workspaceRoot, e.destinationPath);
+          if (
+            !(await statIfPresent(e.destinationPath))?.isSymbolicLink() ||
+            (await realpath(e.destinationPath)) !==
+              (await realpath(e.sourcePath))
+          )
+            throw new Error("Unexpected reference link: " + e.path);
+          await unlink(e.destinationPath);
+        }
+      } catch (error) {
+        throw new Error(
+          "Incomplete removal. Inspect " +
+            file +
+            " and git worktree list. " +
+            String(error),
+          { cause: error },
+        );
+      }
+      return path.join(archiveDir, name);
+    });
+    // Preserve notes, edited instructions and any other contents without recursive deletion.
+    if (archive) await rename(workspaceRoot, archive);
+    return { ...plan, removed: !!archive, archive };
+  });
+}
