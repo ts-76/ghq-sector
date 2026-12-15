@@ -1,4 +1,4 @@
-# <img src="./docs/logo.svg" width="38" align="center" alt=""> ghq-sector
+# <img src="./docs/ghq-sector-promo-dark-en-wide.png" width="100%" alt="ghq-sector — Separate repos. One workspace. Group repos by purpose. Let your AI agent search and edit code across them.">
 
 [![npm version](https://img.shields.io/npm/v/ghq-sector?logo=npm&label=npm)](https://www.npmjs.com/package/ghq-sector)
 <a href="https://flatt.tech/oss/gmo/trampoline" target="_blank" rel="noopener noreferrer"><img src="https://flatt.tech/assets/images/badges/gmo-oss.svg" height="24px"/></a>
