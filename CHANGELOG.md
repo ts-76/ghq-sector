@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/ts-76/ghq-sector/compare/v1.10.0...v1.10.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **catalog:** accept the workspace root without a warning ([#98](https://github.com/ts-76/ghq-sector/issues/98)) ([eb0ace2](https://github.com/ts-76/ghq-sector/commit/eb0ace2995687171bf8df1ee763996acecdbf344))
+
 ## [1.10.0](https://github.com/ts-76/ghq-sector/compare/v1.9.0...v1.10.0) (2026-12-14)
 
 
