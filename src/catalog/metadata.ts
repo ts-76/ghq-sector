@@ -83,6 +83,7 @@ async function workspaceDirs(
   const result = new Set<string>();
   for (const pattern of patterns) {
     if (typeof pattern !== "string") continue;
+    if (pattern === ".") continue; // The root package is already indexed.
     const parts = pattern.replace(/^\.\//, "").replace(/\/$/, "").split("/");
     if (
       parts.length > 8 ||

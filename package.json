@@ -66,7 +66,7 @@
     "js-yaml": "5.6.0",
     "oxfmt": "^0.79.0",
     "oxlint": "^1.94.0",
-    "release-please": "17.11.2",
+    "release-please": "17.13.1",
     "smol-toml": "^1.9.1",
     "tsdown": "^0.23.7",
     "tsx": "^4.23.15",

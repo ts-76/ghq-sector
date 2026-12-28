@@ -39,6 +39,20 @@ async function fixture() {
   return { root, config, dir, second, file, put };
 }
 
+it("accepts the pnpm workspace root while still rejecting parent paths", async () => {
+  const { config, put } = await fixture();
+  await put("package.json", '{"dependencies":{"yaml":"2"}}');
+  await put("packages/web/package.json", '{"dependencies":{"hono":"4"}}');
+  await put("pnpm-workspace.yaml", "packages: ['.', 'packages/*']");
+  const [repo] = (await refreshCatalog(config)).catalog.repositories;
+  expect(repo.warnings).not.toContain("unsupported workspace pattern");
+  expect(repo.dependencies).toEqual(["hono", "yaml"]);
+
+  await put("pnpm-workspace.yaml", "packages: ['.', '../outside']");
+  const [updated] = (await refreshCatalog(config)).catalog.repositories;
+  expect(updated.warnings).toContain("unsupported workspace pattern");
+});
+
 it("indexes declared workspace metadata and names without copying file bodies or secrets", async () => {
   const { config, file, put } = await fixture();
   await put(
