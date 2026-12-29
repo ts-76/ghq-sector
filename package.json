@@ -40,7 +40,11 @@
     "scan:lock": "bun scripts/scan-lock.mjs",
     "audit": "vp pm audit -- --audit-level=moderate && npm audit --audit-level=moderate && npm audit --prefix tools/publisher --audit-level=low",
     "pack:check": "node scripts/pack-check.mjs",
-    "verify": "vp run lint && vp run fmt:check && vp run typecheck && vp run test && vp run build && vp run pack:check"
+    "verify": "vp run lint && vp run fmt:check && vp run typecheck && vp run test && vp run build && vp run pack:check",
+    "verify:release": "vp run scan:lock && vp run verify && vp run audit",
+    "release:plan": "node .github/release-registry.mjs plan",
+    "release:dry-run": "vp run build && vp run pack:check",
+    "release:verify": "node .github/release-registry.mjs verify"
   },
   "keywords": [
     "ghq",
