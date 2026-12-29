@@ -23,5 +23,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24.22.3
+          package-manager-cache: false
       - name: Check published npm release baseline
         run: node scripts/check-release-baseline.mjs
