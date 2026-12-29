@@ -34,14 +34,17 @@ jobs:
         with:
           node-version: 24
 
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: 24
+          run-install: false
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: vp install --frozen-lockfile
+      - run: vp run scan:lock
 
-      - name: Install UI dependencies
-        run: bun install --cwd ui --frozen-lockfile
 
       - name: Dependency audit
-        run: bun run audit
+        run: vp run audit
 
   codeql:
     runs-on: ubuntu-latest
@@ -71,11 +74,14 @@ jobs:
         with:
           node-version: 24
 
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          node-version: 24
+          run-install: false
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: vp install --frozen-lockfile
+      - run: vp run scan:lock
 
-      - name: Install UI dependencies
-        run: bun install --cwd ui --frozen-lockfile
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

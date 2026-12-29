@@ -18,7 +18,7 @@ Trusted Publisher to stage the package for owner approval.
 The existing `release.yml` filename is retained. All jobs are restricted to main.
 The Release Please job depends on successful full verification and separately
 audits its installed tooling. Official `release-please@17.11.2` and its execution
-dependencies are locked in the root Bun/npm locks. The distribution Action is
+dependencies are locked in the root pnpm/npm locks. The distribution Action is
 avoided because its bundled lock contains affected dependencies.
 
 Release PR creation uses the existing GITHUB_TOKEN with the existing contents,
@@ -31,24 +31,23 @@ the former tag/release helper remains disabled.
 
 ## Local acceptance
 
-Use Node 24 and Bun 1.4.5. Bun remains the repository manager. Retain its Socket
-scanner and three-day minimum release age. No global manager changes are needed.
+Use Node 24 and Vite+ with pnpm. Keep Bun 1.4.5 for the Socket scanner and tarball creation. The pnpm workspace enforces a three-day minimum release age and disables install scripts. Scan the locked packages before running builds.
 
 ```sh
-bun install --frozen-lockfile
-bun install --cwd ui --frozen-lockfile
-bun run check
-bun run typecheck
-bun run --cwd ui typecheck
-bun run test
-bun run build
-bun run audit
-bun run pack:check
+vp install --frozen-lockfile
+vp run scan:lock
+vp run check
+vp run typecheck
+vp -C ui run typecheck
+vp run test
+vp run build
+vp run audit
+vp run pack:check
 ```
 
-Run `bun run fmt` to apply formatting locally.
+Run `vp fmt` to apply formatting locally.
 
-`bun run audit` checks the root Bun tree, UI Bun tree and root npm lockfile at the
+`vp run audit` checks the pnpm workspace (including the UI) and root npm lockfile at the
 moderate threshold, including the release tooling. It checks the separate npm
 publisher lockfile at the low threshold. The publisher lock records npm's
 `libnpmpublish` and its complete installed tree. CI also checks that tree and

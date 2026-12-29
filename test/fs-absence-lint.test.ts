@@ -4,8 +4,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeTempRoot } from "./helpers.js";
 
-const oxlint = path.resolve("node_modules/.bin/oxlint");
-const config = path.resolve(".oxlintrc.json");
+const vp = path.resolve("node_modules/.bin/vp");
+const config = path.resolve("vite.config.ts");
 const helper = JSON.stringify(path.resolve("src/shared/node-error.js"));
 
 async function lint(source: string, expected: "accept" | "reject") {
@@ -13,8 +13,8 @@ async function lint(source: string, expected: "accept" | "reject") {
   const file = path.join(dir, "sample.ts");
   await writeFile(file, source);
   const result = spawnSync(
-    process.execPath,
-    [oxlint, "-c", config, "--format", "json", file],
+    vp,
+    ["lint", "-c", config, "--format", "json", file],
     { encoding: "utf8" },
   );
 

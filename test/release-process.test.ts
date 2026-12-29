@@ -109,8 +109,13 @@ describe("release migration", () => {
     }
     expect(updates.has("CHANGELOG.md")).toBe(true);
     expect(candidate?.body.toString()).toContain(`v${version}`);
-    // Bun's root lock has no version field, so version-only PRs keep it valid.
-    const bunLock = await readFile("bun.lock", "utf8");
-    expect(bunLock).not.toContain('"version":');
+    // A release changes the manifest version without changing dependency resolution.
+    const lock = YAML.parseAllDocuments(
+      await readFile("pnpm-lock.yaml", "utf8"),
+    )
+      .at(-1)
+      ?.toJS();
+    expect(lock.importers["."]).not.toHaveProperty("version");
+    expect(lock.importers.ui).toBeDefined();
   });
 });
