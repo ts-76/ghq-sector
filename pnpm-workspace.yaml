@@ -1,0 +1,6 @@
+packages: ["ui"]
+minimumReleaseAge: 4320
+overrides:
+  postcss: "^8.5.25"
+  css-what: "8.1.0"
+ignoreScripts: true

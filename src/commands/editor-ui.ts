@@ -122,7 +122,7 @@ export async function ensureEditorUi() {
       await access(path.join(local, "index.html"));
     } catch (error) {
       if (isNodeErrorCode(error, "ENOENT"))
-        throw new Error("Run bun run build-ui before editing from source.");
+        throw new Error("Run vp run build-ui before editing from source.");
       throw error;
     }
     return local;

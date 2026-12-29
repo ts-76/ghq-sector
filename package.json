@@ -27,18 +27,20 @@
   },
   "scripts": {
     "cli": "tsx src/cli/main.ts",
-    "lint": "oxlint . --deny-warnings",
-    "fmt": "NODE_PATH=./ui/node_modules oxfmt --write .",
-    "fmt:check": "NODE_PATH=./ui/node_modules oxfmt --check .",
-    "check": "bun run lint && bun run fmt:check",
-    "test": "vitest run --maxWorkers 1 --exclude \"ui/**\" && bun run --cwd ui test",
+    "lint": "vp lint . --deny-warnings",
+    "fmt": "NODE_PATH=./ui/node_modules vp fmt .",
+    "fmt:check": "NODE_PATH=./ui/node_modules vp fmt --check .",
+    "check": "vp run lint && vp run fmt:check",
+    "test": "vp test run --maxWorkers 1 --exclude \"ui/**\" && vp -C ui run test",
     "typecheck": "tsc --noEmit",
-    "build-ui": "bun install --cwd ui && bun run --cwd ui build",
+    "build-ui": "vp -C ui run build",
     "pack-ui": "node scripts/pack-ui.mjs",
     "build-bin": "tsdown --entry src/cli/main.ts --format esm --out-dir dist/cli --target node20",
-    "build": "bun run build-ui && bun run build-bin && bun run pack-ui",
-    "audit": "bun audit --audit-level=moderate && bun audit --cwd ui --audit-level=moderate && npm audit --audit-level=moderate && npm audit --prefix tools/publisher --audit-level=low",
-    "pack:check": "node scripts/pack-check.mjs"
+    "build": "vp run build-ui && vp run build-bin && vp run pack-ui",
+    "scan:lock": "bun scripts/scan-lock.mjs",
+    "audit": "vp pm audit -- --audit-level=moderate && npm audit --audit-level=moderate && npm audit --prefix tools/publisher --audit-level=low",
+    "pack:check": "node scripts/pack-check.mjs",
+    "verify": "vp run lint && vp run fmt:check && vp run typecheck && vp run test && vp run build && vp run pack:check"
   },
   "keywords": [
     "ghq",
@@ -64,19 +66,20 @@
     "@types/node": "^24.19.2",
     "cac": "^7.1.0",
     "js-yaml": "5.6.0",
-    "oxfmt": "^0.79.0",
-    "oxlint": "^1.94.0",
     "release-please": "17.13.1",
     "smol-toml": "^1.9.1",
     "tsdown": "^0.23.7",
+    "tsrs": "7.1.0",
     "tsx": "^4.23.15",
     "typescript": "7.1.1-rc",
     "valibot": "^1.5.0",
     "vitest": "^4.1.12",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "vite-plus": "1.9.0"
   },
   "overrides": {
     "postcss": "^8.5.25",
     "css-what": "8.1.0"
-  }
+  },
+  "packageManager": "pnpm@12.25.1"
 }
