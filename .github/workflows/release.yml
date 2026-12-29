@@ -1,8 +1,8 @@
 name: Release
 
 # Automatic publication and tag creation remain disabled.
-# A manual dispatch stages the exact verified version and commit.
-# The package owner must complete publication with npm 2FA.
+# A manual dispatch publishes the exact verified version and commit.
+# The owner approves npm-production before OIDC publication.
 
 on:
   push:
@@ -10,12 +10,12 @@ on:
       - main
   workflow_dispatch:
     inputs:
-      prepare_npm_stage:
-        description: Prepare the reviewed ghq-sector npm stage
+      publish_npm:
+        description: Prepare the reviewed ghq-sector npm publication
         type: boolean
         default: false
       expected_sha:
-        description: Exact reviewed main SHA (required for stage preparation)
+        description: Exact reviewed main SHA (required for release preparation)
         type: string
         default: ''
       expected_version:
@@ -38,7 +38,7 @@ env:
 jobs:
   release-pr:
     needs: verify
-    if: github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage)
+    if: github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.publish_npm)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -93,8 +93,8 @@ jobs:
         with:
           node-version: 24.22.3
           package-manager-cache: false
-      - name: Reject changed source before stage preparation
-        if: github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage
+      - name: Reject changed source before release preparation
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_npm
         run: node -e 'if (!/^[a-f0-9]{40}$/.test(process.env.EXPECTED_RELEASE_SHA || "") || process.env.EXPECTED_RELEASE_SHA !== process.env.GITHUB_SHA) process.exit(1)'
       - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
@@ -120,22 +120,22 @@ jobs:
         run: vp run pack:check
       - name: Pack accepted artifact once
         id: prepare
-        if: github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage
-        run: node scripts/npm-stage.mjs prepare
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_npm
+        run: node scripts/npm-production.mjs prepare
       - name: Retain accepted artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_npm
         uses: actions/upload-artifact@v4
         with:
           name: ghq-sector-${{ inputs.expected_version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: npm-stage-artifact/
+          path: npm-production-artifact/
           if-no-files-found: error
 
-  stage:
+  publish:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage && github.ref == 'refs/heads/main' && vars.GHQ_SECTOR_STAGING_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_npm && github.ref == 'refs/heads/main' && github.actor == 'ts-76-release-dispatch[bot]' && vars.NPM_PRODUCTION_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: npm-stage
+    environment: npm-production
     permissions:
       contents: read
       id-token: write
@@ -150,7 +150,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ghq-sector-${{ inputs.expected_version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: npm-stage-artifact/
+          path: npm-production-artifact/
       - name: Install locked official publisher without scripts
         run: |
           bootstrap_dir="$(mktemp -d "$RUNNER_TEMP/ghq-sector-publisher-bootstrap.XXXXXX")"
@@ -164,14 +164,14 @@ jobs:
       - name: Check scope and submit exact artifact with OIDC and provenance
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GHQ_SECTOR_STAGING_ENABLED: ${{ vars.GHQ_SECTOR_STAGING_ENABLED }}
+          NPM_PRODUCTION_ENABLED: ${{ vars.NPM_PRODUCTION_ENABLED }}
           PREPARED_TARBALL_SHA256: ${{ needs.verify.outputs.tarball_sha256 }}
-        run: node scripts/npm-stage.mjs stage
-      - name: Retain raw audit and stage receipt
+        run: node scripts/npm-production.mjs publish
+      - name: Retain raw audit and publication receipt
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ghq-sector-stage-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ghq-sector-publish-receipt-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             publisher-audit.json
-            npm-stage-receipt.json
+            npm-production-receipt.json

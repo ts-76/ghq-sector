@@ -7,9 +7,9 @@ import {
   requireEvidence,
   requirePublisherAudit,
   requireSource,
-} from "../scripts/npm-stage.mjs";
+} from "../scripts/npm-production.mjs";
 
-describe("npm staging", () => {
+describe("npm publication", () => {
   it("requires a complete audit report with zero findings", () => {
     const clean = {
       metadata: { vulnerabilities: { total: 0 } },
@@ -48,11 +48,12 @@ describe("npm staging", () => {
 
   it("requires the owner reviewer and restricted main deployment", () => {
     const environment = {
-      name: "npm-stage",
+      name: "npm-production",
       can_admins_bypass: false,
       protection_rules: [
         {
           type: "required_reviewers",
+          prevent_self_review: true,
           reviewers: [{ type: "User", reviewer: { id: 108617014 } }],
         },
       ],
@@ -63,6 +64,17 @@ describe("npm staging", () => {
     };
     const rules = { branch_policies: [{ name: "main", type: "branch" }] };
     expect(() => requireEnvironmentReview(environment, rules)).not.toThrow();
+    expect(() =>
+      requireEnvironmentReview(
+        {
+          ...environment,
+          protection_rules: [
+            { ...environment.protection_rules[0], prevent_self_review: false },
+          ],
+        },
+        rules,
+      ),
+    ).toThrow();
     expect(() =>
       requireEnvironmentReview(
         { ...environment, can_admins_bypass: true },
@@ -92,7 +104,7 @@ describe("npm staging", () => {
     ).toEqual({ PATH: "/bin", GITHUB_ACTIONS: "true" });
   });
 
-  it("stages from an activated main dispatch using the verify job's artifact", async () => {
+  it("publishes from an activated main dispatch using the verify job's artifact", async () => {
     const workflow = YAML.parse(
       await readFile(".github/workflows/release.yml", "utf8"),
     );
@@ -100,28 +112,28 @@ describe("npm staging", () => {
       "push",
       "workflow_dispatch",
     ]);
-    expect(workflow.on.workflow_dispatch.inputs.prepare_npm_stage.default).toBe(
+    expect(workflow.on.workflow_dispatch.inputs.publish_npm.default).toBe(
       false,
     );
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(workflow.on.workflow_dispatch.inputs.expected_version.default).toBe(
       "",
     );
-    expect(workflow.jobs.stage.needs).toBe("verify");
-    expect(workflow.jobs.stage.if).toContain(
+    expect(workflow.jobs.publish.needs).toBe("verify");
+    expect(workflow.jobs.publish.if).toContain(
       "github.event_name == 'workflow_dispatch'",
     );
-    expect(workflow.jobs.stage.if).toContain("inputs.prepare_npm_stage");
-    expect(workflow.jobs.stage.if).toContain("refs/heads/main");
-    expect(workflow.jobs.stage.if).toContain(
-      "vars.GHQ_SECTOR_STAGING_ENABLED == 'true'",
+    expect(workflow.jobs.publish.if).toContain("inputs.publish_npm");
+    expect(workflow.jobs.publish.if).toContain("refs/heads/main");
+    expect(workflow.jobs.publish.if).toContain(
+      "vars.NPM_PRODUCTION_ENABLED == 'true'",
     );
-    expect(workflow.jobs.stage.environment).toBe("npm-stage");
-    expect(workflow.jobs.stage.permissions).toEqual({
+    expect(workflow.jobs.publish.environment).toBe("npm-production");
+    expect(workflow.jobs.publish.permissions).toEqual({
       contents: "read",
       "id-token": "write",
     });
-    const install = workflow.jobs.stage.steps.find(
+    const install = workflow.jobs.publish.steps.find(
       (step: { name?: string }) =>
         step.name === "Install locked official publisher without scripts",
     );
@@ -139,9 +151,9 @@ describe("npm staging", () => {
     expect(workflow.jobs.verify.outputs.tarball_sha256).toBe(
       "${{ steps.prepare.outputs.sha256 }}",
     );
-    const submit = workflow.jobs.stage.steps.find(
+    const submit = workflow.jobs.publish.steps.find(
       (step: { run?: string }) =>
-        step.run === "node scripts/npm-stage.mjs stage",
+        step.run === "node scripts/npm-production.mjs publish",
     );
     expect(submit.env.PREPARED_TARBALL_SHA256).toBe(
       "${{ needs.verify.outputs.tarball_sha256 }}",
@@ -149,11 +161,11 @@ describe("npm staging", () => {
     const upload = workflow.jobs.verify.steps.find(
       (step: { uses?: string }) => step.uses === "actions/upload-artifact@v4",
     );
-    const download = workflow.jobs.stage.steps.find(
+    const download = workflow.jobs.publish.steps.find(
       (step: { uses?: string }) => step.uses === "actions/download-artifact@v4",
     );
     expect(upload.if).toBe(
-      "github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage",
+      "github.event_name == 'workflow_dispatch' && inputs.publish_npm",
     );
     expect(upload.with.name).toBe(download.with.name);
     expect(upload.with.name).toContain("github.run_attempt");
