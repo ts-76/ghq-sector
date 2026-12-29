@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { submitStage } from "./submit-stage.mjs";
+import { publishTarball } from "./submit-publish.mjs";
 
-test("the locked publisher stages the supplied bytes with a scoped token", async (t) => {
+test("the locked publisher publishes the supplied bytes with a scoped token", async (t) => {
   const bytes = Buffer.from("fixture tarball bytes");
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -17,22 +17,22 @@ test("the locked publisher stages the supplied bytes with a scoped token", async
       body: JSON.parse(Buffer.concat(chunks)),
     });
     response.writeHead(201, { "Content-Type": "application/json" });
-    response.end(JSON.stringify({ stageId: "test-stage-id" }));
+    response.end(JSON.stringify({ ok: true }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const registry = `http://127.0.0.1:${server.address().port}/`;
   const manifest = { name: "ghq-sector", version: "1.4.1" };
-  const stageId = await submitStage(manifest, bytes, {
+  const published = await publishTarball(manifest, bytes, {
     registry,
     token: "fixture-token",
     provenance: false,
   });
-  assert.equal(stageId, "test-stage-id");
+  assert.equal(published, "ghq-sector@1.4.1");
   assert.equal(requests.length, 1);
   const [{ method, path, authorization, body }] = requests;
-  assert.equal(method, "POST");
-  assert.equal(path, "/-/stage/package/ghq-sector");
+  assert.equal(method, "PUT");
+  assert.equal(path, "/ghq-sector");
   assert.equal(authorization, "Bearer fixture-token");
   assert.equal(body["dist-tags"].latest, manifest.version);
   assert.equal(body.access, "public");

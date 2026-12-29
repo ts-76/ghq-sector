@@ -1,4 +1,4 @@
-# Release PRs and npm staging
+# Release PRs and npm publication
 
 Release Please replaces semantic-release. Ordinary main commits maintain a
 version/changelog release PR only after the main commit passes verification.
@@ -10,8 +10,8 @@ appear only in their own release.
 
 The normal flow runs `verify` and `release-pr` without OIDC permission. Merging a
 release PR updates the version and changelog. GitHub tag and release creation
-remain disabled. A separate manual dispatch uses the existing ghq-sector npm
-Trusted Publisher to stage the package for owner approval.
+remain disabled. A separate manual dispatch uses the ghq-sector npm
+Trusted Publisher to publish after owner approval.
 
 ## Verification and review
 
@@ -51,12 +51,12 @@ Run `vp fmt` to apply formatting locally.
 moderate threshold, including the release tooling. It checks the separate npm
 publisher lockfile at the low threshold. The publisher lock records npm's
 `libnpmpublish` and its complete installed tree. CI also checks that tree and
-exercises the staging request against a local fixture. The stage job requires a
+exercises the publication request against a local fixture. The publish job requires a
 complete audit with zero findings before any submission, then retains the raw audit.
 
 `pack:check` uses `bun pm pack --ignore-scripts` into a temporary directory. It
 checks the actual tarball manifest/version, both CLI bin aliases, the built CLI,
-and LICENSE. Both this check and npm staging reject duplicate archive paths.
+and LICENSE. Both this check and npm publication reject duplicate archive paths.
 The two CLI aliases must share a single `dist/cli/main.mjs` entry.
 The package check verifies that UI assets are absent from the CLI and that
 the separate UI archive matches the CLI's integrity and file hashes. It then
@@ -65,12 +65,12 @@ and OIDC credentials from the packaging subprocess environment and never calls
 a publish command. CI runs it with `--consumer` on the minimum supported Node.js
 version to install the tarball offline with strict engine checks and start the CLI. The CLI bundles its runtime dependencies and their license notices.
 
-## Stage a release
+## Publish a release
 
 1. Check CI and Security on the exact release PR head, then merge the release PR.
    Record the resulting `main` SHA and the version in the release manifest.
-2. Enable the repository variable `GHQ_SECTOR_STAGING_ENABLED` for the release.
-   Dispatch `release.yml` on `main` with `prepare_npm_stage=true` and the exact
+2. Enable the repository variable `NPM_PRODUCTION_ENABLED` for the release.
+   Use the ts-76-release-dispatch App to dispatch `release.yml` on `main` with `publish_npm=true` and the exact
    `expected_sha` and `expected_version`.
 3. Inspect both tarballs and `evidence.json` from the successful `verify` job.
    The UI is a separate, owner-managed npm release. Confirm ownership of
@@ -79,14 +79,13 @@ version to install the tarball offline with strict engine checks and start the C
    the exact archive with `npm publish ./ghq-sector-ui-<version>.tgz --ignore-scripts --access public --registry=https://registry.npmjs.org/`.
    Do not repack it or publish the private UI development project.
    If already published, verify the existing integrity before proceeding.
-   The CLI stage checks that npm serves the matching integrity for this version.
-   Approve the protected `npm-stage` environment to allow OIDC. The stage job
+   The CLI publish job checks that npm serves the matching integrity for this version.
+   Approve the protected `npm-production` environment to publish immediately via OIDC. The publish job
    checks current `main`, the version, and the SHA-256 output of the verify job.
    It signs provenance and submits the exact bytes from the same run attempt.
-4. Compare the submitted package and receipt before approving the stage on
-   npm with the maintainer's 2FA. Verify the public tarball integrity,
+4. Verify the public tarball integrity,
    provenance source commit, and a fresh consumer install. Set
-   `GHQ_SECTOR_STAGING_ENABLED` back to `false` after the stage run.
+   `NPM_PRODUCTION_ENABLED` back to `false` after the publication run.
 5. Once the npm version and provenance match the merged release PR, open a PR
    updating `bootstrap-sha` in `release-please-config.json` to the full SHA from
    npm provenance. [Update the Nix package](#update-the-nix-package) in the same PR.
@@ -95,13 +94,13 @@ version to install the tarball offline with strict engine checks and start the C
    remove the release PR's `autorelease: pending` label so Release Please can
    build the next release PR.
 
-If the upload outcome is unknown, inspect the npm Staged Packages tab before
-retrying. After correcting a known failure, rerun preparation and staging
+If the upload outcome is unknown, inspect the npm registry before
+retrying. After correcting a known failure, rerun preparation and publication
 together for the same source and version.
 
 ## Update the Nix package
 
-After npm approval, replace `<version>` with the verified public version and run from the repository root:
+After publication, replace `<version>` with the verified public version and run from the repository root:
 
 ```sh
 npm install --prefix nix --package-lock-only --save-exact --ignore-scripts --no-fund --registry=https://registry.npmjs.org "ghq-sector@<version>"
@@ -118,16 +117,16 @@ Commit both npm files under `nix/`. Review the registry URLs, integrity hashes a
 The **Release baseline** workflow checks `main` daily and can be dispatched
 manually on `main`. It compares `bootstrap-sha` with the source commit in npm
 provenance for the public `ghq-sector@latest` version. It also compares the Nix lock entry with the published version and tarball integrity. An open release PR or a
-staged release awaiting npm approval does not affect the check. If the check
+release awaiting GitHub approval does not affect the check. If the check
 reports a mismatch, confirm the expected SHA against the published provenance
 and follow step 5 above. Registry or provenance errors are also reported by the
-workflow. The registry lookup runs independently of PR CI and staging. The
+workflow. The registry lookup runs independently of PR CI and publication. The
 ordinary test suite covers matching and stale baselines with offline fixtures.
 
 The [1.4.0 staging record](npm-stage-1.4.0.md) preserves the previous release's
 artifact and risk decision. The current workflow requires a clean publisher
-audit for every stage.
+audit for every release.
 
-References: [npm staged publishing](https://docs.npmjs.com/staged-publishing/),
+References:
 [trusted publishers](https://docs.npmjs.com/trusted-publishers/), and
 [libnpmpublish](https://github.com/npm/cli/tree/latest/workspaces/libnpmpublish).

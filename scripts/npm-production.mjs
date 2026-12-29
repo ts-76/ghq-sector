@@ -36,11 +36,12 @@ export function requirePublisherAudit(report) {
 }
 
 export function requireEnvironmentReview(environment, rules) {
-  assert.equal(environment.name, "npm-stage");
+  assert.equal(environment.name, "npm-production");
   assert.equal(environment.can_admins_bypass, false);
   const review = environment.protection_rules?.find(
     (rule) => rule.type === "required_reviewers",
   );
+  assert.equal(review?.prevent_self_review, true);
   assert.ok(review, "Owner approval is required before OIDC access");
   assert.deepEqual(
     review.reviewers.map((item) => [item.type, item.reviewer.id]),
@@ -185,7 +186,7 @@ async function main(mode) {
   assert.match(version, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/);
   assert.equal((await readJson("package.json")).version, version);
   assert.equal((await readJson(".release-please-manifest.json"))["."], version);
-  const artifactRoot = resolve("npm-stage-artifact");
+  const artifactRoot = resolve("npm-production-artifact");
   const tarball = join(artifactRoot, `ghq-sector-${version}.tgz`);
   if (mode === "prepare") {
     await mkdir(artifactRoot, { recursive: true });
@@ -215,8 +216,8 @@ async function main(mode) {
     console.log(JSON.stringify(evidence));
     return;
   }
-  assert.equal(mode, "stage");
-  assert.equal(process.env.GHQ_SECTOR_STAGING_ENABLED, "true");
+  assert.equal(mode, "publish");
+  assert.equal(process.env.NPM_PRODUCTION_ENABLED, "true");
   const evidence = await readJson(join(artifactRoot, "evidence.json"));
   const { bytes, manifest, inspected } = await readArtifact(
     tarball,
@@ -238,9 +239,12 @@ async function main(mode) {
   assert.equal(repository.private, false);
   const current = await getJson(`${api}/branches/main`, token);
   requireSource(current.commit.sha, sha);
-  const environment = await getJson(`${api}/environments/npm-stage`, token);
+  const environment = await getJson(
+    `${api}/environments/npm-production`,
+    token,
+  );
   const rules = await getJson(
-    `${api}/environments/npm-stage/deployment-branch-policies`,
+    `${api}/environments/npm-production/deployment-branch-policies`,
     token,
   );
   requireEnvironmentReview(environment, rules);
@@ -290,7 +294,7 @@ async function main(mode) {
   requirePublisherAudit(JSON.parse(audit.stdout));
   const result = spawnSync(
     process.execPath,
-    [join(publisherRoot, "submit-stage.mjs"), JSON.stringify(manifest)],
+    [join(publisherRoot, "submit-publish.mjs"), JSON.stringify(manifest)],
     {
       cwd: fixture,
       input: bytes,
@@ -299,26 +303,23 @@ async function main(mode) {
       timeout: 120000,
     },
   );
-  // The publisher emits only the stage ID. Authentication diagnostics may contain credentials.
+  // The publisher emits only the published package identifier. Authentication diagnostics may contain credentials.
   assert.equal(
     result.status,
     0,
     result.status === 2
       ? "GitHub-to-npm OIDC exchange failed"
-      : "Stage or provenance failed; inspect the registry before retrying",
+      : "Publication or provenance failed; inspect the registry before retrying",
   );
-  const stageId = result.stdout.trim();
-  assert.match(
-    stageId,
-    /^[a-zA-Z0-9-]{1,100}$/,
-    "Stage ID missing; verify remote state before retrying",
-  );
+  const published = result.stdout.trim();
+  assert.equal(published, `ghq-sector@${version}`);
   await writeFile(
-    "npm-stage-receipt.json",
-    `${JSON.stringify({ ...evidence, stageId, status: "awaiting owner 2FA approval" }, null, 2)}\n`,
+    "npm-production-receipt.json",
+    JSON.stringify({ ...evidence, published, status: "published" }, null, 2) +
+      "\n",
   );
   console.log(
-    `Stage ${stageId} submitted. Owner review and npm 2FA approval are required.`,
+    `Published ${published}. Verify registry integrity and provenance.`,
   );
 }
 

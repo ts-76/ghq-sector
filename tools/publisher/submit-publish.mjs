@@ -37,7 +37,7 @@ async function exchangeToken(env) {
   return token;
 }
 
-export async function submitStage(
+export async function publishTarball(
   manifest,
   bytes,
   { registry, token, provenance },
@@ -46,15 +46,14 @@ export async function submitStage(
   const response = await libnpmpublish.publish(manifest, bytes, {
     registry,
     [`//${host}${pathname}:_authToken`]: token,
-    stage: true,
     provenance,
     access: "public",
     defaultTag: "latest",
     fetchRetries: 0,
     timeout: 30000,
   });
-  assert.match(response.stageId || "", /^[a-zA-Z0-9-]{1,100}$/);
-  return response.stageId;
+  assert.ok(response.ok, "npm publication failed");
+  return manifest.name + "@" + manifest.version;
 }
 
 async function main() {
@@ -75,7 +74,7 @@ async function main() {
   }
   try {
     console.log(
-      await submitStage(manifest, bytes, {
+      await publishTarball(manifest, bytes, {
         registry: npmRegistry,
         token,
         provenance: true,

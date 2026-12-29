@@ -33,18 +33,18 @@ describe("release migration", () => {
     );
   });
 
-  it("keeps normal releases paused and grants OIDC only to the manual stage job", async () => {
+  it("keeps normal releases paused and grants OIDC only to the manual publish job", async () => {
     const workflow = YAML.parse(
       await readFile(".github/workflows/release.yml", "utf8"),
     );
     expect(Object.keys(workflow.jobs).sort()).toEqual([
+      "publish",
       "release-pr",
-      "stage",
       "verify",
     ]);
     expect(workflow.jobs["release-pr"].needs).toBe("verify");
     expect(workflow.jobs["release-pr"].if).toBe(
-      "github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.prepare_npm_stage)",
+      "github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.publish_npm)",
     );
     expect(workflow.permissions).toEqual({ contents: "read" });
     for (const job of [workflow.jobs.verify, workflow.jobs["release-pr"]]) {
