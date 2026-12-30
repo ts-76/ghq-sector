@@ -865,9 +865,9 @@ function defaultText(field: "provider" | "category") {
     <div class="actions priority-actions">
       <div class="badges compact">
         <span>{format}</span>
-        <span class:dirty={unsavedChanges} data-testid="save-status"
-          >{persistenceStatus}</span
-        >
+        <span class:dirty={unsavedChanges} data-testid="save-status">
+          {persistenceStatus}
+        </span>
         <span data-testid="apply-status">{workspaceStatus}</span>
       </div>
       <button
@@ -894,11 +894,9 @@ function defaultText(field: "provider" | "category") {
         type="button"
         class="ghost-button icon-only-button"
         onclick={reload}
-        disabled={loading ||
-          saving ||
-          applying ||
-          doctorLoading ||
-          ghReposLoading}
+        disabled={
+          loading || saving || applying || doctorLoading || ghReposLoading
+        }
         aria-label="Reload"
         data-tooltip="Reload"
       >
@@ -915,11 +913,15 @@ function defaultText(field: "provider" | "category") {
       {applyProgress.configSaved
         ? "Config was saved before Apply stopped."
         : "Config save was not completed."}
-      {#if savedConfigUnconfirmed}Saved contents could not be confirmed. Reload
-        to check the file; your draft is retained.{/if}
-      Completed: {applyProgress.completed.join(", ") || "none"}. Stopped at: {applyProgress.failedStage}.
-      {#if applyProgress.failedStageMayHaveChanges}The stopped stage may have
-        changed files.{/if}
+      {#if savedConfigUnconfirmed}
+        Saved contents could not be confirmed. Reload to check the file; your
+        draft is retained.
+      {/if}
+      Completed: {applyProgress.completed.join(", ") || "none"}. Stopped at:
+      {applyProgress.failedStage}.
+      {#if applyProgress.failedStageMayHaveChanges}
+        The stopped stage may have changed files.
+      {/if}
       Completed changes were not rolled back. Your draft is still here.
     </p>
   {/if}
@@ -948,19 +950,25 @@ function defaultText(field: "provider" | "category") {
               type="button"
               class:active={currentTab === "visual"}
               onclick={() => switchTab("visual")}
-              disabled={!draftValid}>Visual</button
+              disabled={!draftValid}
             >
+              Visual
+            </button>
             <button
               type="button"
               class:active={currentTab === "raw"}
-              onclick={() => switchTab("raw")}>Raw</button
+              onclick={() => switchTab("raw")}
             >
+              Raw
+            </button>
             <button
               type="button"
               class:active={currentTab === "diff"}
               onclick={() => switchTab("diff")}
-              disabled={!draftValid}>Diff</button
+              disabled={!draftValid}
             >
+              Diff
+            </button>
           </div>
         </div>
       </div>
@@ -973,10 +981,12 @@ function defaultText(field: "provider" | "category") {
         </p>
       {:else if currentTab === "diff"}
         <section class="diff-shell" aria-label="Changes from saved config">
-          {#if savedConfigUnconfirmed}<p class="muted">
+          {#if savedConfigUnconfirmed}
+            <p class="muted">
               Diff uses the last confirmed saved config; current saved contents
               are unconfirmed.
-            </p>{/if}
+            </p>
+          {/if}
           <DiffView
             originalJson={savedValue}
             currentJson={value}
@@ -990,7 +1000,8 @@ function defaultText(field: "provider" | "category") {
           value={rawValue}
           oninput={(event) => editRaw(event.currentTarget.value)}
           readonly={format !== "json"}
-          spellcheck="false"></textarea>
+          spellcheck="false"
+        ></textarea>
       {:else if editorSchema}
         <JsonEditor
           {value}
@@ -1017,12 +1028,16 @@ function defaultText(field: "provider" | "category") {
               class="ghost-button icon-only-button"
               onclick={() => previewWorkspace()}
               disabled={!draftValid || loading || saving || applying}
-              aria-label={previewLoading
-                ? "Refreshing workspace plan"
-                : "Refresh workspace plan"}
-              data-tooltip={previewLoading
-                ? "Refreshing workspace plan"
-                : "Refresh workspace plan"}
+              aria-label={
+                previewLoading
+                  ? "Refreshing workspace plan"
+                  : "Refresh workspace plan"
+              }
+              data-tooltip={
+                previewLoading
+                  ? "Refreshing workspace plan"
+                  : "Refresh workspace plan"
+              }
             >
               <RotateCcw size={14} />
             </button>
@@ -1116,7 +1131,11 @@ function defaultText(field: "provider" | "category") {
                   <dt>Config copy</dt>
                   <dd><code>{applyResult.copiedConfigPath}</code></dd>
                 </div>
-                {#if applyResult.agentSkills.byProvider.agents.linkedCount > 0 || applyResult.agentSkills.byProvider.claude.linkedCount > 0 || applyResult.agentSkills.duplicateCount > 0}
+                {#if
+                  applyResult.agentSkills.byProvider.agents.linkedCount > 0 ||
+                  applyResult.agentSkills.byProvider.claude.linkedCount > 0 ||
+                  applyResult.agentSkills.duplicateCount > 0
+                }
                   <div class="field-span-2">
                     <dt>Skills report</dt>
                     <dd>
@@ -1133,11 +1152,11 @@ function defaultText(field: "provider" | "category") {
                 class={repo.status === "ready" ? "check-success" : "check-info"}
               >
                 <strong>{repo.category}/{repo.name}</strong>
-                <small
-                  >{repo.status === "ready"
+                <small>
+                  {repo.status === "ready"
                     ? "already available / ready to link"
-                    : "will fetch via ghq get before linking"}</small
-                >
+                    : "will fetch via ghq get before linking"}
+                </small>
               </li>
             {/each}
           </ul>
@@ -1150,20 +1169,30 @@ function defaultText(field: "provider" | "category") {
             <p class="muted compact-note">
               agent skills →
               {#if previewResult.agentSkills.providers?.includes("agents")}
-                .agents {previewResult.agentSkills.summary.byProvider.agents
-                  .selectedCount}
+                .agents
+                {
+                  previewResult.agentSkills.summary.byProvider.agents
+                    .selectedCount
+                }
               {/if}
               {#if previewResult.agentSkills.providers?.includes("claude")}
-                {#if previewResult.agentSkills.providers?.includes("agents")},
+                {#if previewResult.agentSkills.providers?.includes("agents")}
+                  ,
                 {/if}
-                .claude {previewResult.agentSkills.summary.byProvider.claude
-                  .selectedCount}
+                .claude
+                {
+                  previewResult.agentSkills.summary.byProvider.claude
+                    .selectedCount
+                }
               {/if}
               , duplicates {previewResult.agentSkills.summary.duplicateCount},
               warnings {previewResult.agentSkills.summary.warningCount}
             </p>
           {/if}
-          {#if previewResult.codeWorkspace.enabled && previewResult.codeWorkspace.path}
+          {#if
+            previewResult.codeWorkspace.enabled &&
+            previewResult.codeWorkspace.path
+          }
             <p class="muted compact-note">
               code-workspace → <code>{previewResult.codeWorkspace.path}</code>
             </p>
@@ -1179,62 +1208,68 @@ function defaultText(field: "provider" | "category") {
           Suggestions follow this draft. Custom git hosts and categories stay
           editable.
         </p>
-        <label class="field-label"
-          ><span>Default provider</span>
+        <label class="field-label">
+          <span>Default provider</span>
           <input
             aria-label="Default provider"
             list="provider-choices"
             value={defaultText("provider")}
             oninput={(event) =>
-              editDefault("provider", event.currentTarget.value)}
+              editDefault("provider", event.currentTarget.value)
+            }
             disabled={!draftObjectReady || loading || saving || applying}
           />
         </label>
-        <datalist id="provider-choices"
-          >{#each providerChoices as provider}<option value={String(provider)}
-            ></option>{/each}</datalist
-        >
-        <label class="field-label"
-          ><span>Default category</span>
+        <datalist id="provider-choices">
+          {#each providerChoices as provider}
+            <option value={String(provider)}></option>
+          {/each}
+        </datalist>
+        <label class="field-label">
+          <span>Default category</span>
           <input
             aria-label="Default category"
             list="category-choices"
             value={defaultText("category")}
             oninput={(event) =>
-              editDefault("category", event.currentTarget.value)}
+              editDefault("category", event.currentTarget.value)
+            }
             disabled={!draftObjectReady || loading || saving || applying}
           />
         </label>
-        <datalist id="category-choices"
-          >{#each categories as category}<option value={category}
-            ></option>{/each}</datalist
-        >
+        <datalist id="category-choices">
+          {#each categories as category}
+            <option value={category}></option>
+          {/each}
+        </datalist>
         {#each repoChoices as { index, repo } (index)}
           <fieldset class="repo-choices">
-            <legend
-              >Repository {index + 1}: {String(repo.owner ?? "")}/{String(
+            <legend>
+              Repository {index + 1}: {String(repo.owner ?? "")}/{String(
                 repo.name ?? "",
-              )}</legend
-            >
-            <label class="field-label"
-              ><span>Provider</span>
+              )}
+            </legend>
+            <label class="field-label">
+              <span>Provider</span>
               <input
                 aria-label={`Repository ${index + 1} provider`}
                 list="provider-choices"
                 value={typeof repo.provider === "string" ? repo.provider : ""}
                 oninput={(event) =>
-                  editRepoChoice(index, "provider", event.currentTarget.value)}
+                  editRepoChoice(index, "provider", event.currentTarget.value)
+                }
                 disabled={loading || saving || applying}
               />
             </label>
-            <label class="field-label"
-              ><span>Category</span>
+            <label class="field-label">
+              <span>Category</span>
               <input
                 aria-label={`Repository ${index + 1} category`}
                 list="category-choices"
                 value={typeof repo.category === "string" ? repo.category : ""}
                 oninput={(event) =>
-                  editRepoChoice(index, "category", event.currentTarget.value)}
+                  editRepoChoice(index, "category", event.currentTarget.value)
+                }
                 disabled={loading || saving || applying}
               />
             </label>
@@ -1244,7 +1279,8 @@ function defaultText(field: "provider" | "category") {
                 aria-label={`Repository ${index + 1} usage`}
                 value={typeof repo.usage === "string" ? repo.usage : ""}
                 oninput={(event) =>
-                  editRepoChoice(index, "usage", event.currentTarget.value)}
+                  editRepoChoice(index, "usage", event.currentTarget.value)
+                }
                 disabled={loading || saving || applying}
               >
                 <option value="">Unspecified</option>
@@ -1256,15 +1292,18 @@ function defaultText(field: "provider" | "category") {
               <span>Source of truth for</span>
               <input
                 aria-label={`Repository ${index + 1} source of truth for`}
-                value={typeof repo.sourceOfTruthFor === "string"
-                  ? repo.sourceOfTruthFor
-                  : ""}
+                value={
+                  typeof repo.sourceOfTruthFor === "string"
+                    ? repo.sourceOfTruthFor
+                    : ""
+                }
                 oninput={(event) =>
                   editRepoChoice(
                     index,
                     "sourceOfTruthFor",
                     event.currentTarget.value,
-                  )}
+                  )
+                }
                 disabled={loading || saving || applying}
               />
             </label>
@@ -1272,15 +1311,18 @@ function defaultText(field: "provider" | "category") {
               <span>Reference reason</span>
               <input
                 aria-label={`Repository ${index + 1} reference reason`}
-                value={typeof repo.referenceReason === "string"
-                  ? repo.referenceReason
-                  : ""}
+                value={
+                  typeof repo.referenceReason === "string"
+                    ? repo.referenceReason
+                    : ""
+                }
                 oninput={(event) =>
                   editRepoChoice(
                     index,
                     "referenceReason",
                     event.currentTarget.value,
-                  )}
+                  )
+                }
                 disabled={loading || saving || applying}
               />
             </label>
@@ -1331,23 +1373,25 @@ function defaultText(field: "provider" | "category") {
             <ChevronRight size={14} class="summary-chevron" />
             <FolderGit2 size={14} />
             <strong>Repo presets</strong>
-            <small
-              >{ghAvailable
-                ? `${ghRepos.length} repos`
-                : "template only"}</small
-            >
+            <small>
+              {ghAvailable ? `${ghRepos.length} repos` : "template only"}
+            </small>
           </span>
           <button
             type="button"
             class="ghost-button inline-button icon-only-button"
             onclick={() => loadGhRepos()}
             disabled={ghReposLoading || saving || applying}
-            aria-label={ghReposLoading
-              ? "Loading GitHub repositories"
-              : "Refresh GitHub repositories"}
-            data-tooltip={ghReposLoading
-              ? "Loading GitHub repositories"
-              : "Refresh GitHub repositories"}
+            aria-label={
+              ghReposLoading
+                ? "Loading GitHub repositories"
+                : "Refresh GitHub repositories"
+            }
+            data-tooltip={
+              ghReposLoading
+                ? "Loading GitHub repositories"
+                : "Refresh GitHub repositories"
+            }
           >
             <RotateCcw size={14} />
           </button>
@@ -1390,11 +1434,9 @@ function defaultText(field: "provider" | "category") {
                   }}
                 >
                   {#each ghAccounts as account}
-                    <option value={account.login}
-                      >{account.login}{account.active
-                        ? " (active)"
-                        : ""}</option
-                    >
+                    <option value={account.login}>
+                      {account.login}{account.active ? " (active)" : ""}
+                    </option>
                   {/each}
                 </select>
               </label>
@@ -1411,17 +1453,15 @@ function defaultText(field: "provider" | "category") {
               <label class="field-label field-span-2">
                 <span>Repository</span>
                 <select bind:value={ghSelectedRepo} disabled={ghReposLoading}>
-                  <option value=""
-                    >{ghReposLoading
+                  <option value="">
+                    {ghReposLoading
                       ? "Loading repositories…"
-                      : "Select repository"}</option
-                  >
+                      : "Select repository"}
+                  </option>
                   {#each filteredGhRepos as repo}
-                    <option value={repo.nameWithOwner}
-                      >{repo.nameWithOwner}{repo.isPrivate
-                        ? " • private"
-                        : ""}</option
-                    >
+                    <option value={repo.nameWithOwner}>
+                      {repo.nameWithOwner}{repo.isPrivate ? " • private" : ""}
+                    </option>
                   {/each}
                 </select>
               </label>
@@ -1446,11 +1486,9 @@ function defaultText(field: "provider" | "category") {
                 {#if selectedRepoPreview}
                   <div class="repo-preview-header">
                     <strong>{selectedRepoPreview.nameWithOwner}</strong>
-                    <span class:private-badge={selectedRepoPreview.isPrivate}
-                      >{selectedRepoPreview.isPrivate
-                        ? "private"
-                        : "public"}</span
-                    >
+                    <span class:private-badge={selectedRepoPreview.isPrivate}>
+                      {selectedRepoPreview.isPrivate ? "private" : "public"}
+                    </span>
                   </div>
                   <dl class="repo-preview-meta">
                     <div>
@@ -1467,10 +1505,10 @@ function defaultText(field: "provider" | "category") {
                     </div>
                   </dl>
                 {:else if ghReposLoading}
-                  <span
-                    >Loading repositories for {ghSelectedOwner ||
-                      "selected owner"}…</span
-                  >
+                  <span>
+                    Loading repositories for
+                    {ghSelectedOwner || "selected owner"}…
+                  </span>
                 {:else if ghRepoFilter && filteredGhRepos.length === 0}
                   <span>No repositories matched “{ghRepoFilter}”.</span>
                 {:else}
@@ -1483,12 +1521,14 @@ function defaultText(field: "provider" | "category") {
               type="button"
               class="primary-button preset-button repo-add-button"
               onclick={addSelectedGhRepo}
-              disabled={!draftValid ||
+              disabled={
+                !draftValid ||
                 loading ||
                 saving ||
                 applying ||
                 ghReposLoading ||
-                !ghSelectedRepo}
+                !ghSelectedRepo
+              }
             >
               <FolderGit2 size={14} />
               <span>Add selected repo</span>
